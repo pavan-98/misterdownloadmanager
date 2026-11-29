@@ -48,6 +48,9 @@ mdm-engine.workspace = true
 mdm-extract.workspace = true
 mdm-geo.workspace = true
 mdm-ipc.workspace = true
+# The browser add-on's messages and answers (its lib): the phone's browser answers the add-on's
+# own video button with them (browser.rs).
+mdm-nmhost.workspace = true
 # The remote control (#141): a paired phone adds and controls downloads over the local network.
 mdm-remote.workspace = true
 mdm-tools.workspace = true

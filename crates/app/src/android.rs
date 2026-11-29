@@ -152,6 +152,47 @@ pub fn browser_state(json: &str) {
     }
 }
 
+/// One of the add-on's video button's messages from a page of the phone's browser (page.js,
+/// through Browser.kt's bridge, with the WebView's cookies, User-Agent and private browsing):
+/// its answer, as JSON ([`crate::browser::button_reply`]).
+#[cfg(target_os = "android")]
+pub fn browser_button(json: &str) -> String {
+    let reply = match serde_json::from_str::<mdm_nmhost::Message>(json) {
+        Ok(m) => {
+            crate::browser::button_reply(&m, &mdm_ipc::capture::CaptureRules::load(), ask, hand)
+        }
+        Err(e) => {
+            tracing::warn!("the browser's video button: {e}");
+            mdm_nmhost::Reply::failed("refused", "not a message")
+        }
+    };
+    serde_json::to_string(&reply).unwrap_or_else(|_| r#"{"ok":false}"#.into())
+}
+
+/// `cmd` asked of the running app through its own channel, as the host asks over mdm-ipc: its
+/// one-line answer, or why there is none (the app not running yet, or no answer in time).
+#[cfg(target_os = "android")]
+fn ask(cmd: &mdm_ipc::Command) -> Result<String, mdm_ipc::SendError> {
+    let channel = LINKS.lock().unwrap_or_else(|e| e.into_inner()).1.clone();
+    let Some((tx, wake)) = channel else {
+        return Err(mdm_ipc::SendError::NotRunning(
+            "the app isn't running".into(),
+        ));
+    };
+    let (rtx, rrx) = std::sync::mpsc::sync_channel(1);
+    tx.send(mdm_ipc::Incoming {
+        cmd: cmd.clone(),
+        reply: Some(rtx),
+    })
+    .map_err(|_| mdm_ipc::SendError::Refused("gone".into()))?;
+    wake();
+    // As the host waits for the app's port (`mdm_ipc::request_checked`): an answer not in time
+    // is `timeout`, which the quality menu reads as "still running".
+    Ok(rrx
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .unwrap_or_else(|_| "timeout".into()))
+}
+
 /// A download a page started in the phone's browser, or a link's "Download with MDM" (JSON,
 /// `crate::browser::Found`): `mdm` when MDM takes it (Download File Info opens), `system` when
 /// Options' rules leave it to Android's own downloads (Browser.kt hands it to them, with its

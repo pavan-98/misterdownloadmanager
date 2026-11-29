@@ -105,6 +105,8 @@ object Browser {
             return
         }
         val view = web ?: create(a)
+        // The add-on's video button and the page bridge, in the interface's language.
+        BrowserBridge.attach(view, p.optString("language", "en"))
         val params = FrameLayout.LayoutParams(p.optInt("w"), p.optInt("h"))
         params.gravity = Gravity.TOP or Gravity.LEFT
         params.leftMargin = p.optInt("x")
@@ -303,8 +305,13 @@ object Browser {
         val view = web
         val a = activity.get() ?: return
         val name = URLUtil.guessFileName(url, disposition, mime)
-        if (url.startsWith("blob:") || url.startsWith("data:")) {
-            // A file the page made itself, which no other program can fetch.
+        if (url.startsWith("blob:")) {
+            // A file the page made itself, which no other program can fetch: the page reads it
+            // for MDM (BrowserBridge).
+            view?.let { BrowserBridge.saveBlob(it, url, name) }
+            return
+        }
+        if (url.startsWith("data:")) {
             say("pageFile")
             return
         }
@@ -320,6 +327,10 @@ object Browser {
             .put("private", private)
             .put("explicit", explicit)
         cookies?.let { found.put("cookies", it) }
+        // A form's download: the fields it posted, posted again.
+        BrowserBridge.posted(url)?.let {
+            found.put("post", it).put("postType", "application/x-www-form-urlencoded")
+        }
         agent?.let { found.put("userAgent", it) }
         mime?.let { found.put("mime", it) }
         when (nativeDownload(found.toString())) {
@@ -404,6 +415,9 @@ object Browser {
         val text = word(key).replace("{name}", name).ifBlank { return }
         Toast.makeText(a, text, Toast.LENGTH_LONG).show()
     }
+
+    /** Private browsing is on (the bridge marks the video button's downloads so). */
+    fun isPrivate() = private
 
     /** Every cookie and every site's data (Options → Browser's Clear, private browsing). */
     private fun clear() {

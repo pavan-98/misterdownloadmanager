@@ -4781,6 +4781,7 @@ dependencies = [
  "mdm-geo",
  "mdm-ipc",
  "mdm-labserver",
+ "mdm-nmhost",
  "mdm-remote",
  "mdm-tools",
  "mdm-torrent",

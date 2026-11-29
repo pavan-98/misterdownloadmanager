@@ -197,6 +197,9 @@ android {
             // The licences the app shows (noticeAssets and build7zip, below).
             assets.srcDir(layout.buildDirectory.dir("generated/noticeAssets"))
             assets.srcDir(layout.buildDirectory.dir("generated/sevenZipAssets"))
+            // The browser add-on's video button and its words, for the phone's browser
+            // (browserAssets, below).
+            assets.srcDir(layout.buildDirectory.dir("generated/browserAssets"))
         }
         editions.forEach { (name, edition) ->
             getByName(name) {
@@ -457,10 +460,22 @@ val noticeAssets by tasks.registering(Copy::class) {
     from(repoRoot.resolve("LICENSE")) { rename { "GPL-3.0.txt" } }
     into(layout.buildDirectory.dir("generated/noticeAssets/licenses"))
 }
+// The browser add-on's own video button (extension/video.js) and its words (extension/_locales),
+// which the phone's browser runs in its pages (assets/browser/page.js, BrowserBridge.kt): the
+// same file as the add-on's, never a copy kept in the tree.
+val browserAssets by tasks.registering(Copy::class) {
+    from(repoRoot.resolve("extension")) { include("video.js") }
+    // As `locales/`: the APK's assets leave out a folder whose name starts with `_`.
+    from(repoRoot.resolve("extension/_locales")) {
+        include("*/messages.json")
+        into("locales")
+    }
+    into(layout.buildDirectory.dir("generated/browserAssets/browser"))
+}
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
-    dependsOn(noticeAssets, build7zip)
+    dependsOn(noticeAssets, build7zip, browserAssets)
 }
 // Lint reads every source folder too, generated ones included.
 tasks.matching { it.name.contains("Lint") || it.name.startsWith("lint") }.configureEach {
-    dependsOn(noticeAssets, build7zip, unpackHelpers)
+    dependsOn(noticeAssets, build7zip, unpackHelpers, browserAssets)
 }

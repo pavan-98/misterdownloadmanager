@@ -3212,6 +3212,7 @@ impl App {
                     private: s.browser_private,
                     dark: crate::theme::dark_surface(),
                     words: crate::browser::Words::now(),
+                    language: crate::i18n::code().to_owned(),
                 });
             }
             _ => crate::browser::hide(),

@@ -320,6 +320,22 @@ pub extern "system" fn Java_com_misterdownloadmanager_android_Browser_nativeDown
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
+/// `BrowserBridge.nativeButton(json)`: one of the add-on's video button's messages from a page, with
+/// the WebView's cookies; its answer ([`mdm_app::android::browser_button`]). Called from a
+/// thread of BrowserBridge.kt's own: a question about a look-up may wait for it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_misterdownloadmanager_android_BrowserBridge_nativeButton<'local>(
+    mut env: jni::EnvUnowned<'local>,
+    _this: JObject<'local>,
+    json: JString<'local>,
+) -> JString<'local> {
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
+        let json = json.try_to_string(env)?;
+        env.new_string(mdm_app::android::browser_button(&json))
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
 /// `Browser.nativeState(json)`: the WebView's address, progress, Back and Forward changed.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_misterdownloadmanager_android_Browser_nativeState<'local>(

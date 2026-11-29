@@ -102,6 +102,9 @@ pub struct Place {
     pub dark: bool,
     /// The words Browser.kt shows, in the interface's language ([`Words`]).
     pub words: Words,
+    /// The interface's language (`de`, `pt-BR`): the video button's words are the add-on's in
+    /// it.
+    pub language: String,
 }
 
 /// What Browser.kt says itself (a link's menu, a short notice), in the interface's language.
@@ -115,6 +118,8 @@ pub struct Words {
     pub page_file: String,
     /// Left to Android's downloads (`{name}`: the file's name).
     pub system: String,
+    /// A file the page made itself, saved (`{name}`: its name).
+    pub saved: String,
 }
 
 impl Words {
@@ -134,6 +139,8 @@ impl Words {
             .to_owned(),
             // i18n: the phone's browser: a file Options leave alone, downloaded by Android instead; {name} = the file's name
             system: t("Android is downloading {name}").to_owned(),
+            // i18n: the phone's browser: a file the page made itself, saved in the phone's Download folder; {name} = the file's name
+            saved: t("{name} is saved in Download/MisterDownloadManager").to_owned(),
         }
     }
 }
@@ -256,6 +263,10 @@ pub struct Found {
     /// The person asked for it (a link's long press → Download with MDM): Options' rules don't
     /// apply, as the add-on's right-click "Download with Mister Download Manager".
     pub explicit: bool,
+    /// A form's download: the fields it posted (page.js saw the form sent), posted again by MDM,
+    /// and their type (`application/x-www-form-urlencoded`).
+    pub post: Option<String>,
+    pub post_type: Option<String>,
 }
 
 /// What becomes of a [`Found`] download ([`decide`]).
@@ -324,9 +335,53 @@ pub fn decide(f: Found, rules: &mdm_ipc::capture::CaptureRules) -> Verdict {
         name: name.filter(|_| !f.name_guessed),
         size,
         mime: clean(f.mime).filter(|m| m != "application/octet-stream"),
+        post_type: clean(f.post_type).filter(|_| f.post.is_some()),
+        post: f.post,
         private: f.private,
         ..Default::default()
     }))
+}
+
+/// The answer to one of the add-on's video button's messages from a page of the phone's browser
+/// (page.js sends what the add-on sends its host): read and answered by the host's own code
+/// (crates/nmhost), the app asked with `ask_app` and handed commands with `hand`. The button
+/// never shows on a site this edition doesn't download from (edition.rs).
+pub fn button_reply(
+    m: &mdm_nmhost::Message,
+    rules: &mdm_ipc::capture::CaptureRules,
+    ask_app: impl Fn(&mdm_ipc::Command) -> Result<String, mdm_ipc::SendError>,
+    hand: impl Fn(mdm_ipc::Command),
+) -> mdm_nmhost::Reply {
+    use mdm_nmhost::Reply;
+    // Options' rules for MDM's own browser: integration and the browsers' list are other
+    // browsers' business ([`decide`]).
+    let mut rules = rules.clone();
+    rules.advanced_integration = true;
+    rules.browsers.clear();
+    let refused = |a: &str| crate::edition::refused(a).is_some();
+    if m.panel {
+        if refused(&m.url) || m.referrer.as_deref().is_some_and(refused) {
+            return Reply::default();
+        }
+        return mdm_nmhost::panel_reply(m, &rules, BROWSER);
+    }
+    if let Some(ask) = mdm_nmhost::menu_ask(m) {
+        return mdm_nmhost::quality_answer(ask, m, &rules, BROWSER, ask_app).0;
+    }
+    if let Some(cmd) = mdm_nmhost::button_command(m) {
+        hand(cmd);
+        return Reply::done();
+    }
+    if m.video {
+        return match mdm_nmhost::video_command(m, &rules, BROWSER) {
+            Ok(cmd) => {
+                hand(cmd);
+                Reply::done()
+            }
+            Err((why, error)) => Reply::failed(why, error),
+        };
+    }
+    Reply::failed("refused", "not one of the download button's messages")
 }
 
 /// The last part of `url`'s path, for Options' file types when the WebView gave no name.
@@ -490,6 +545,99 @@ mod tests {
         assert!(matches!(decide(asked, &r), Verdict::Take(_)));
     }
 
+    fn message(json: &str) -> mdm_nmhost::Message {
+        serde_json::from_str(json).expect("a message")
+    }
+
+    #[test]
+    fn the_video_button_is_answered_by_the_hosts_own_code() {
+        let mut r = rules();
+        r.video_panel = true;
+        r.video_panel_compact = true;
+        let never = |_: &mdm_ipc::Command| -> Result<String, mdm_ipc::SendError> {
+            panic!("the app isn't asked")
+        };
+        let ignore = |_: mdm_ipc::Command| {};
+        // May it show? Options' rules, integration off or not.
+        r.advanced_integration = false;
+        let reply = button_reply(
+            &message(r#"{"panel":true,"url":"https://v.example/watch/1"}"#),
+            &r,
+            never,
+            ignore,
+        );
+        let json = serde_json::to_value(&reply).unwrap();
+        assert_eq!(json["ok"], true);
+        assert_eq!(json["compact"], true);
+        r.video_panel_sites = "v.example".into();
+        let reply = button_reply(
+            &message(r#"{"panel":true,"url":"https://v.example/watch/1"}"#),
+            &r,
+            never,
+            ignore,
+        );
+        assert!(!reply.ok);
+        r.video_panel_sites.clear();
+        // A look-up asks the app, and its answer comes back as the host gives it.
+        let asked = std::cell::RefCell::new(None);
+        let ask = |cmd: &mdm_ipc::Command| {
+            *asked.borrow_mut() = Some(cmd.clone());
+            Ok(r#"{"state":"pending","token":"abc"}"#.to_owned())
+        };
+        let reply = button_reply(
+            &message(
+                r#"{"videoLookup":{"page":"https://v.example/watch/1","title":"One"},"cookies":"sid=1","userAgent":"UA","private":true}"#,
+            ),
+            &r,
+            ask,
+            ignore,
+        );
+        let cmd = asked.borrow().clone().expect("the app was asked");
+        let lookup = cmd.video_lookup.expect("a look-up");
+        assert_eq!(lookup.address, "https://v.example/watch/1");
+        assert_eq!(lookup.title.as_deref(), Some("One"));
+        assert_eq!(cmd.cookies.as_deref(), Some("sid=1"));
+        assert_eq!(cmd.user_agent.as_deref(), Some("UA"));
+        assert!(cmd.private && cmd.startup);
+        let json = serde_json::to_value(&reply).unwrap();
+        assert_eq!(json["lookup"]["state"], "pending");
+        // The button's click hands the Download video window's command over.
+        let handed = std::cell::RefCell::new(Vec::new());
+        let hand = |cmd: mdm_ipc::Command| handed.borrow_mut().push(cmd);
+        let reply = button_reply(
+            &message(
+                r#"{"video":true,"url":"https://v.example/watch/1","src":"https://cdn.example/1.mp4","direct":true}"#,
+            ),
+            &r,
+            never,
+            hand,
+        );
+        assert!(reply.ok);
+        let cmd = handed.borrow_mut().pop().expect("handed over");
+        assert_eq!(cmd.video_page.as_deref(), Some("https://cdn.example/1.mp4"));
+        assert!(cmd.video_direct);
+        // Hide it on this site.
+        let reply = button_reply(&message(r#"{"hideSite":"v.example"}"#), &r, never, hand);
+        assert!(reply.ok);
+        assert_eq!(
+            handed
+                .borrow_mut()
+                .pop()
+                .and_then(|c| c.panel_hide_site)
+                .as_deref(),
+            Some("v.example")
+        );
+        // Anything else: refused, nothing handed over.
+        let reply = button_reply(
+            &message(r#"{"url":"https://x.example/a.zip"}"#),
+            &r,
+            never,
+            hand,
+        );
+        assert!(!reply.ok);
+        assert!(handed.borrow().is_empty());
+    }
+
     #[test]
     fn odd_values_are_cleaned_or_refused() {
         let r = rules();
@@ -516,6 +664,18 @@ mod tests {
         assert_eq!(cmd.mime, None);
         assert_eq!(cmd.referer, None);
         assert!(cmd.private);
+        // A form's download posts its fields again.
+        let mut form = found("https://x.example/get", "report.zip");
+        form.post = Some("id=42&kind=zip".into());
+        form.post_type = Some("application/x-www-form-urlencoded".into());
+        let Verdict::Take(cmd) = decide(form, &r) else {
+            panic!("not taken");
+        };
+        assert_eq!(cmd.post.as_deref(), Some("id=42&kind=zip"));
+        assert_eq!(
+            cmd.post_type.as_deref(),
+            Some("application/x-www-form-urlencoded")
+        );
         // A name only guessed from the address is left to the server's answer.
         let mut g = found("https://x.example/get?id=7", "get.zip");
         g.name_guessed = true;
