@@ -437,6 +437,8 @@ pub fn run(
                 typing: false,
                 interrupted: take_interrupted(),
                 applied: 1.0,
+                keyboard_seen: 0,
+                kept_down: None,
             }))
         }),
     );
@@ -791,6 +793,13 @@ struct OnAndroid {
     interrupted: Vec<u64>,
     /// The display's factor in the window's zoom now ([`device_zoom`]).
     applied: f32,
+    /// The keyboard's height at the last frame ([`keyboard`]).
+    keyboard_seen: i32,
+    /// The keyboard was put away (Back, or its own button) while this text box had the keys: it
+    /// stays away, the box keeping its caret, until the box is tapped or another one has the
+    /// keys ([`Self::keep_keyboard_down`]). Without it a dialog that gives its box the keys
+    /// whenever none has them (Add URL) brought the keyboard straight back.
+    kept_down: Option<egui::Id>,
 }
 
 /// The app, waited for if the background runner is ticking it.
@@ -864,6 +873,7 @@ impl eframe::App for OnAndroid {
         eframe::App::ui(&mut *app, ui, frame);
         let closes = crate::crash::other_windows() || app.phone_overlay(ui.ctx());
         BACK_CLOSES.store(closes, std::sync::atomic::Ordering::Relaxed);
+        self.keep_keyboard_down(ui.ctx());
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
@@ -886,6 +896,26 @@ impl eframe::App for OnAndroid {
             }
             _ => true,
         });
+        // The keyboard and Back, as in Android's apps: Back while the keyboard is up only puts
+        // it away (the page and its box stay); put away by its own button, the same. The next
+        // Back goes to the page, the box letting go of the keys first (a box takes Esc for
+        // itself, and the page would never see it).
+        let height = KEYBOARD.load(std::sync::atomic::Ordering::Relaxed);
+        let focused = ctx.memory(|m| m.focused());
+        let wants = ctx.egui_wants_keyboard_input();
+        if wants && self.keyboard_seen > 0 && height == 0 {
+            self.kept_down = focused;
+        }
+        self.keyboard_seen = height;
+        if backs > 0 && wants {
+            if height > 0 && self.kept_down.is_none() {
+                backs -= 1;
+                self.kept_down = focused;
+            }
+            if backs > 0 {
+                ctx.memory_mut(|m| m.stop_text_input());
+            }
+        }
         // Nothing for Back to close: the app goes to the background, as Android's apps do.
         if backs > 0 && !BACK_CLOSES.load(std::sync::atomic::Ordering::Relaxed) && to_back() {
             backs = 0;
@@ -915,6 +945,29 @@ impl eframe::App for OnAndroid {
 
 #[cfg(target_os = "android")]
 impl OnAndroid {
+    /// After a pass: while the keyboard is kept away ([`Self::kept_down`]), the app doesn't ask
+    /// for it (no IME output, so egui-winit puts it away and doesn't show it again); a tap on the
+    /// box, or another box having the keys, asks for it again.
+    fn keep_keyboard_down(&mut self, ctx: &egui::Context) {
+        let Some(kept) = self.kept_down else {
+            return;
+        };
+        let focused = ctx.memory(|m| m.focused());
+        let tapped_box = ctx
+            .input(|i| i.pointer.press_origin().filter(|_| i.pointer.any_pressed()))
+            .zip(focused)
+            .and_then(|(at, id)| ctx.read_response(id).map(|r| r.rect.contains(at)))
+            .unwrap_or(false);
+        // The same box stays without the keyboard (a dialog that gives its box the keys again
+        // when none has them gives them to that same box); no box at all (its page closed), or
+        // another one, and the keyboard is asked for as usual again.
+        if tapped_box || focused != Some(kept) {
+            self.kept_down = None;
+            return;
+        }
+        ctx.output_mut(|o| o.ime = None);
+    }
+
     /// The display's density and the user's font scale (Android's, [`display_changed`]) in the
     /// window's zoom, followed as they change (another density when the screen changes, the
     /// font size in the system's settings): winit's scale is the configuration's density, and
