@@ -497,6 +497,34 @@ fn take_interrupted() -> Vec<u64> {
     ids
 }
 
+/// The soft keyboard's height over the surface, in pixels, as `MainActivity` last said it.
+static KEYBOARD: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+/// The soft keyboard shows `height` pixels over the bottom of the surface (0: it went). The
+/// surface keeps its size: the app lays itself out above it, as a safe area's inset
+/// ([`OnAndroid::raw_input_hook`]), with no new surface while it rises.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn keyboard(height: i32) {
+    let height = height.max(0);
+    if KEYBOARD.swap(height, std::sync::atomic::Ordering::Relaxed) != height {
+        #[cfg(target_os = "android")]
+        if let Some(ctx) = CONTEXT.get() {
+            ctx.request_repaint();
+        }
+    }
+}
+
+/// The keyboard's height in points at `pixels_per_point`, for egui's safe area.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn keyboard_points(pixels_per_point: f32) -> f32 {
+    let px = KEYBOARD.load(std::sync::atomic::Ordering::Relaxed) as f32;
+    if pixels_per_point > 0.0 {
+        px / pixels_per_point
+    } else {
+        0.0
+    }
+}
+
 /// The display's density (Android's `DisplayMetrics.density`: 1 at 160 dpi) and the user's font
 /// scale (`Configuration.fontScale`), as `MainActivity` last gave them; (0, 1) before it has.
 static DISPLAY: std::sync::Mutex<(f32, f32)> = std::sync::Mutex::new((0.0, 1.0));
@@ -839,6 +867,11 @@ impl eframe::App for OnAndroid {
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        // Over the keyboard: the content's rectangle ends where it starts ([`keyboard`]).
+        raw.safe_area_insets = Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
+            bottom: keyboard_points(ctx.pixels_per_point()),
+            ..Default::default()
+        }));
         self.typed_events(ctx, raw);
         // Back: a key's (BrowserBack) and the gesture's ([`back_pressed`]).
         let mut backs = BACKS.swap(0, std::sync::atomic::Ordering::Relaxed);
@@ -1321,6 +1354,15 @@ mod tests {
     }
 
     /// Shared text's links: in order, once each, without a sentence's punctuation.
+    #[test]
+    fn the_keyboards_height_is_an_inset_in_points() {
+        keyboard(600);
+        assert_eq!(keyboard_points(2.0), 300.0);
+        assert_eq!(keyboard_points(0.0), 0.0);
+        keyboard(-40);
+        assert_eq!(keyboard_points(2.0), 0.0);
+    }
+
     #[test]
     fn links_are_found_in_shared_text() {
         assert_eq!(

@@ -523,6 +523,13 @@ impl App {
         let full = ui.max_rect();
         let _surface = winui::Surface::enter(full.min.x, full.max.x);
         let mut chosen: Option<(Cmd, Option<u64>)> = None;
+        // The whole surface first: under the soft keyboard too, which the content stops above
+        // (android.rs `keyboard`), so it rises over the page's colour, never a black gap.
+        ctx.layer_painter(egui::LayerId::background()).rect_filled(
+            ctx.viewport_rect(),
+            0.0,
+            colors().phone_window,
+        );
         ui.painter().rect_filled(full, 0.0, colors().phone_window);
         let nav = egui::Rect::from_min_max(pos2(full.min.x, full.max.y - NAV_H), full.max);
         let page = egui::Rect::from_min_max(full.min, pos2(full.max.x, nav.min.y));

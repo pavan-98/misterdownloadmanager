@@ -40,16 +40,19 @@ class MainActivity : GameActivity() {
         if (wanted != null && checkSelfPermission(wanted) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(wanted), 1)
         }
-        // The interface draws inside the status and navigation bars, the display's cutout and the
-        // keyboard, not under them: the content is padded by them, and the surface MDM draws on
-        // with it.
+        // The interface draws inside the status and navigation bars and the display's cutout,
+        // not under them: the content is padded by them, and the surface MDM draws on with it.
+        // The keyboard doesn't resize the surface (each resize showed the last frame stretched,
+        // or black, while the keyboard rose: the page jumped): the app is told its height, and
+        // lays itself out above it (crates/app/src/android.rs `keyboard`).
         val content = findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            nativeKeyboard(maxOf(0, ime.bottom - bars.bottom))
             WindowInsetsCompat.CONSUMED
         }
         // Back (the gesture, the navigation bar's button) closes the window in front, as Esc
@@ -180,6 +183,9 @@ class MainActivity : GameActivity() {
     private external fun nativeTestQueue(urls: String)
 
     private external fun nativeDisplay(density: Float, fontScale: Float)
+
+    /** The soft keyboard's height over the surface, in pixels (0: none shown). */
+    private external fun nativeKeyboard(height: Int)
 
     /** 1 in front, 0 not (an Int: libmdm.so reads it the same with any JNI binding). */
     private external fun nativeVisible(visible: Int)

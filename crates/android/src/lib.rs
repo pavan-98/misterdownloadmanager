@@ -489,6 +489,17 @@ pub extern "system" fn Java_com_misterdownloadmanager_android_MainActivity_nativ
 
 /// `MainActivity.nativeVisible(visible)`: `onStart` (true) and `onStop` (false)
 /// ([`mdm_app::android::visible_changed`]).
+/// `MainActivity.nativeKeyboard(height)`: the soft keyboard's height over the surface, in
+/// pixels ([`mdm_app::android::keyboard`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_misterdownloadmanager_android_MainActivity_nativeKeyboard(
+    _env: *mut jni::sys::JNIEnv,
+    _this: jni::sys::jobject,
+    height: jni::sys::jint,
+) {
+    mdm_app::android::keyboard(height);
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_misterdownloadmanager_android_MainActivity_nativeVisible(
     _env: *mut jni::sys::JNIEnv,
