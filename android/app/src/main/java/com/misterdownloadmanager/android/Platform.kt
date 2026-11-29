@@ -105,6 +105,11 @@ object Platform {
             }
             // The phone's browser (Browser.kt): where it goes, and what it does.
             "browser" -> Browser.op(a.orEmpty(), b.orEmpty())
+            // The status and navigation bars in the app's theme (Bars, below).
+            "bars" -> activity.get()?.let {
+                Bars.paint(it, android.graphics.Color.parseColor(a.orEmpty()), b == "light")
+                "ok:"
+            } ?: "err:no activity"
             "toBack" -> activity.get()?.let {
                 it.runOnUiThread { it.moveTaskToBack(true) }
                 "ok:"
@@ -304,3 +309,33 @@ object Opener {
     }
 }
 
+/**
+ * Android's status bar (the clock, the notifications' icons) and its navigation bar (the
+ * gesture handle or the three buttons) in the colour of the app's own bars beside them, as its
+ * theme is now (crates/app/src/android.rs `system_bars`): MDM draws everything between them, and
+ * Android paints them itself. Since Android 15 the app draws behind them (MainActivity pads its
+ * content by their insets), so the window's background is what shows there; before, their own
+ * colours. Their icons dark on a light colour, light on a dark one.
+ */
+object Bars {
+    @Suppress("DEPRECATION")
+    fun paint(activity: Activity, color: Int, light: Boolean) {
+        activity.runOnUiThread {
+            val window = activity.window
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                window.statusBarColor = color
+                window.navigationBarColor = color
+            }
+            // No grey veil over the navigation bar for "contrast": the colour is chosen for it.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = false
+                window.isStatusBarContrastEnforced = false
+            }
+            androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = light
+                isAppearanceLightNavigationBars = light
+            }
+        }
+    }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The same in the phone's dark theme: MDM's navy (`phone.surface`, dark). -->
+    <color name="mdm_bars">#0C1A33</color>
+    <bool name="mdm_light_bars">false</bool>
+</resources>

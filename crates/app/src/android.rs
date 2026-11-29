@@ -131,6 +131,39 @@ pub trait Host: Send + Sync + 'static {
         let _ = (op, arg);
         Err("no browser here".into())
     }
+    /// Android's status and navigation bars in `color` (`#rrggbb`), their icons dark when
+    /// `light` (the colour is light) and light otherwise.
+    fn system_bars(&self, color: &str, light: bool) -> Result<(), String> {
+        let _ = (color, light);
+        Err("no bars here".into())
+    }
+}
+
+/// Android's status and navigation bars in `color`, with dark icons on a light one and light
+/// icons on a dark one ([`Host::system_bars`]); told only when it changes.
+#[cfg(target_os = "android")]
+pub fn system_bars(color: egui::Color32) {
+    static TOLD: std::sync::Mutex<Option<egui::Color32>> = std::sync::Mutex::new(None);
+    let mut told = TOLD.lock().unwrap_or_else(|e| e.into_inner());
+    if *told == Some(color) {
+        return;
+    }
+    let Some(host) = host() else { return };
+    // Light by its relative luminance (WCAG): dark icons on it from there.
+    let lin = |c: u8| {
+        let c = f32::from(c) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let light = 0.2126 * lin(color.r()) + 0.7152 * lin(color.g()) + 0.0722 * lin(color.b()) > 0.4;
+    let rgb = format!("#{:02x}{:02x}{:02x}", color.r(), color.g(), color.b());
+    match host.system_bars(&rgb, light) {
+        Ok(()) => *told = Some(color),
+        Err(e) => tracing::warn!("the system bars' colour: {e}"),
+    }
 }
 
 /// One of the browser's actions, by the WebView ([`Host::browser`]).

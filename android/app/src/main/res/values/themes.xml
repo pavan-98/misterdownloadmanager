@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- GameActivity is an AppCompatActivity; MDM draws everything itself. -->
-    <style name="Theme.Mdm" parent="Theme.AppCompat.DayNight.NoActionBar" />
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- GameActivity is an AppCompatActivity; MDM draws everything itself. The status and
+         navigation bars start in its bars' colour for the phone's light or dark theme, and follow
+         the app's own theme from its first frame (Bars in Platform.kt). -->
+    <style name="Theme.Mdm" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/mdm_bars</item>
+        <item name="android:statusBarColor">@color/mdm_bars</item>
+        <item name="android:navigationBarColor">@color/mdm_bars</item>
+        <item name="android:windowLightStatusBar">@bool/mdm_light_bars</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/mdm_light_bars</item>
+    </style>
 </resources>

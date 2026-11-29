@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The status and navigation bars before MDM's first frame says its theme's colour (Bars in
+         Platform.kt): the phone's bars' (`phone.surface`, crates/app/src/palette.rs), light. -->
+    <color name="mdm_bars">#FFFFFF</color>
+    <bool name="mdm_light_bars">true</bool>
+</resources>

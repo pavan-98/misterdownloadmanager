@@ -303,6 +303,12 @@ impl mdm_app::android::Host for JavaHost {
         self.call("browser", [Some(op), Some(arg), None, None])
             .map(|_| ())
     }
+
+    fn system_bars(&self, color: &str, light: bool) -> Result<(), String> {
+        let light = if light { "light" } else { "dark" };
+        self.call("bars", [Some(color), Some(light), None, None])
+            .map(|_| ())
+    }
 }
 
 /// `Browser.nativeDownload(json)`: a download a page started in the phone's browser, or a link's

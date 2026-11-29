@@ -15723,6 +15723,18 @@ impl App {
         } else {
             crate::browser::hide();
         }
+        // Android's status and navigation bars in the colour of the app's own bars beside them,
+        // their icons readable on it, as the theme is now.
+        #[cfg(target_os = "android")]
+        {
+            let p = crate::theme::colors();
+            let bars = if phone::active(&ctx) {
+                p.phone_surface
+            } else {
+                chrome::WINDOW_BG()
+            };
+            crate::android::system_bars(bars);
+        }
         crate::crash::frame_end();
         crate::renderer::frame_done(&ctx);
     }
