@@ -12,6 +12,7 @@ import android.view.View
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.IntentCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.androidgamesdk.GameActivity
 import java.io.File
@@ -45,6 +46,10 @@ class MainActivity : GameActivity() {
         // The keyboard doesn't resize the surface (each resize showed the last frame stretched,
         // or black, while the keyboard rose: the page jumped): the app is told its height, and
         // lays itself out above it (crates/app/src/android.rs `keyboard`).
+        // Edge to edge on every Android version (Android 15 makes it so already): the window
+        // never resizes for the keyboard (adjustResize then only tells its insets), and the
+        // status and navigation bars show the window's colour (Bars in Platform.kt).
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         val content = findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
             val bars = insets.getInsets(
