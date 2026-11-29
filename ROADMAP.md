@@ -2458,7 +2458,12 @@ These ship in a later version, when they're ready.
   phone's own design in MDM's colours (in review: the Downloads page with its summary, chips
   and bottom bar, Settings, Add a link as a sheet, a download's page with the segment bar,
   Download video's choices as rows, touch-sized everywhere, light and dark as the phone is;
-  the Browser page waits for the phone's browser); its release
+  the Browser page waits for the phone's browser); the phone's own browser on that page
+  (in review, from [@pavan-98](https://github.com/pavan-98)'s work: Android's WebView under
+  the app's own bar, its downloads handed to MDM with their cookies, referrer and User-Agent as
+  the browser add-on hands them over, the add-on's own video button and qualities menu in its
+  pages, a link's long press, magnets, a form's download and a file a page made itself, Options →
+  Browser); its release
   build and signing (in review: the Google Play edition's app bundle and the full edition's
   APKs for each processor, signed, their version code from git, checked as the stores read
   them, and built unsigned in CI); then its releases

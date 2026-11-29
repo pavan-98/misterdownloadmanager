@@ -176,6 +176,38 @@ orientation or resizing, on every release ([RELEASING.md](RELEASING.md)).
   download with another app", such as Firefox for Android's), a magnet, a `.torrent` opened or
   shared; files out: **Open**, **Open with...**, **Share...** and **Open folder** through
   Android's apps
+- **Browser**, a web browser of MDM's own (`crates/app/src/browser.rs`, `Browser.kt`), for the
+  downloads no other app hands over (Android gives no app a way into another browser's
+  downloads): Android's WebView, laid over the tab's page under the bar the app draws itself
+  (the address, which a tap edits and which also searches, Reload or Stop, a menu with Back,
+  Forward, Home page, Copy link, Open in another app, Download video from this page and Browser
+  settings), above the bottom bar, and hidden whenever a page or a menu of the app is over it.
+  **Back** goes back a page first, then to Downloads. A download the page starts comes to MDM
+  with the WebView's cookies for it, the page as its referrer and the WebView's User-Agent, as
+  the browser add-on hands one over; Options' file types and sites decide (as for a browser),
+  and a file they leave alone goes to Android's DownloadManager with the same cookies. A form's
+  download posts its fields again; a file the page made itself (`blob:`) is read by the page and
+  saved in `Download/MisterDownloadManager` (200 MB at most). A long press on a link offers
+  **Download with Mister Download Manager**, **Copy link** and **Open link**; `magnet:` links
+  go to Add torrent; another app's address (a store, mail) is opened by Android, only by an app
+  that may be opened from a browser. The browser add-on's own video button
+  (`extension/video.js`, copied into the APK at build time, never kept twice in the tree) runs
+  in its pages, with the add-on's words in the interface's language: `assets/browser/page.js`
+  gives it the extension APIs it uses and answers its messages as the add-on's background does,
+  and the app answers what the add-on's host would with the host's own code (`crates/nmhost`'s
+  library). In the Google Play edition the button never shows on a site that edition doesn't
+  download from. **Options → Browser** has its home page, its search (Google at first), JavaScript,
+  private browsing (no cookies or site data kept once the app goes to the background) and
+  **Clear cookies and site data**.
+  - Kept safe: pages get no file or content access, no camera, microphone or location; Safe
+    Browsing is on; no `X-Requested-With` header names the app, and the User-Agent leaves out
+    WebView's `wv`. The bridge between the pages and the app (`BrowserBridge.kt`,
+    `WebViewCompat.addWebMessageListener`) answers only `page.js`: each page says hello with the
+    key only `page.js` holds and a secret of its own, every later message carries that secret
+    from the origin the WebView says it comes from, and the bridge's random global name is taken
+    away before the page's own scripts run. The cookies go only with their own download and are
+    never logged.
+  - `node tools/android/page-test.mjs` checks `page.js` against a fake bridge and page.
 - Sign-ins in Android's keystore, the Scheduler's exact alarms, the clipboard
 - The **...** buttons through Android's pickers: a folder on the phone's storage (or a card), a
   file to open copied into the app's cache (16 MB at most), a file to save in a folder picked

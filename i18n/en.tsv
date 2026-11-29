@@ -564,6 +564,10 @@
 #. text in a dialog box
 #. why the phone could not be turned off after the queue (fills {error}, Android)
 	Android doesn't let apps turn the phone off	Android doesn't let apps turn the phone off
+#. text in browser.rs
+#. the phone's browser: a file Options leave alone, downloaded by Android instead; {name} = the file's name
+#. {name} = a file name (keep the braces as they are)
+	Android is downloading {name}	Android is downloading {name}
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Angola	Angola
@@ -586,6 +590,9 @@
 #. text in the Options window
 #. Site rule: OK with a site another rule already has
 	Another rule is for this site already: change that one	Another rule is for this site already: change that one
+#. text in the Options window
+#. Options → Browser: a search engine the user names by its address
+	Another, by its address	Another, by its address
 #. text in the Options window
 #. Options → Proxy / Socks: Test's answer; {ms} milliseconds; {ip} the internet address the site saw (the proxy's, or this computer's without one)
 	Answered in {ms} ms. The internet sees {ip}.	Answered in {ms} ms. The internet sees {ip}.
@@ -982,6 +989,12 @@
 #. button in the download list; button in the Options window
 #. verb: clears this filter
 	Clear	Clear
+#. button in the Options window
+#. Options → Browser: a button that deletes every cookie and every site's data in the app's browser
+	Clear cookies and site data	Clear cookies and site data
+#. text in the Options window
+#. Options → Browser: said once the cookies and site data are cleared
+	Cleared.	Cleared.
 #. message or event log entry in the main window; window title in cnl.rs
 #. title of the notice when Click'n'Load couldn't start
 #. window title: a web page used Click'n'Load (a link site's button that sends its links to this program)
@@ -1109,6 +1122,9 @@
 #. button in the Options window
 #. button: copy the sign-in code
 	Copy code	Copy code
+#. text in browser.rs
+#. the phone's browser: a link's long-press menu
+	Copy link	Copy link
 #. button in crashui.rs
 #. crash report window button: copy the report's text
 	Copy report	Copy report
@@ -1374,6 +1390,9 @@
 #. text in helpers.rs
 #. the headline of the first start's helpers window
 	Download videos from YouTube and 1,000+ sites	Download videos from YouTube and 1,000+ sites
+#. text in browser.rs
+#. the phone's browser: a link's long-press menu
+	Download with Mister Download Manager	Download with Mister Download Manager
 #. text in the Download video window
 #. the phone's Download video page: its go button; {choice} the quality ("1080p") or the sound's kind, {size} its size
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
@@ -2024,6 +2043,9 @@
 	Hold Alt while clicking a link to let the browser download it instead of Mister Download Manager.	Hold Alt while clicking a link to let the browser download it instead of Mister Download Manager.
 #. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 	Home page	Home page
+#. text in the Options window
+#. Options → Browser: the label over the box of the browser's first page
+	Home page (empty: the search engine's):	Home page (empty: the search engine's):
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Honduras	Honduras
@@ -2223,6 +2245,9 @@
 	its picture and sound couldn't be joined into one file ({error}). What was downloaded stays in the folder for Resume to join again ({files}); deleting the download with "Also delete the file from disk" removes it	its picture and sound couldn't be joined into one file ({error}). What was downloaded stays in the folder for Resume to join again ({files}); deleting the download with "Also delete the file from disk" removes it
 #. text in errors.rs
 	its release information is not as expected: {detail}	its release information is not as expected: {detail}
+#. text in the Options window
+#. Options → Browser: under the box of another search engine's address; keep %s as it is
+	Its search's address, with %s where the words go.	Its search's address, with %s where the words go.
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Jamaica	Jamaica
@@ -2323,6 +2348,9 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Lesotho	Lesotho
+#. checkbox in the Options window
+#. Options → Browser check box
+	Let pages run JavaScript	Let pages run JavaScript
 #. checkbox in the Options window
 #. Options → Remote check box (off by default)
 	Let phones and computers on the local network control MDM	Let phones and computers on the local network control MDM
@@ -3210,6 +3238,9 @@
 #. Link grabber, a link's status: the remedy from the failure's sentence, for a server that sent a web page instead of the file. The sentence is the cell's hover tip
 #. button in a download's progress window when the site sent a web page (a waiting page, a captcha) instead of the file: opens the download's link in the web browser
 	Open in browser	Open in browser
+#. text in browser.rs
+#. the phone's browser: a link's long-press menu: open the link in the browser
+	Open link	Open link
 #. checkbox in the Add torrent window
 	Open magnet links and .torrent files with Mister Download Manager	Open magnet links and .torrent files with Mister Download Manager
 #. text in the tray icon's menu; text in traypanel.rs
@@ -3273,6 +3304,9 @@
 	Packed	Packed
 #. text in gallerydlg.rs; text in the Download video window
 	Page address	Page address
+#. group box title in the Options window
+#. Options → Browser: group box title
+	Pages and search	Pages and search
 #. text in remote.rs
 #. remote control page (on a phone): button: pair this phone with MDM
 	Pair	Pair
@@ -3418,6 +3452,9 @@
 #. text in a dialog box
 #. tooltip of the greyed Preview button in Download File Info
 	Preview isn't available yet	Preview isn't available yet
+#. checkbox in the Options window
+#. Options → Browser check box: no cookies or site data kept once the app goes to the background
+	Private browsing	Private browsing
 #. message or event log entry in the main window
 #. title of the notice shown once, the first time a download comes from a browser's private (incognito) window
 	Private-window downloads	Private-window downloads
@@ -3555,6 +3592,9 @@
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: the two boxes above hold regular expressions
 	Regular expressions	Regular expressions
+#. text in phone.rs
+#. the phone's browser: the button that loads the page again
+	Reload	Reload
 #. text in extracting archives (a download's log, the Archive password window)
 #. in Archive password: check box: keep the password typed in Options → Archives → Archive passwords, to try it on the next encrypted archives
 	Remember it for other archives	Remember it for other archives
@@ -3731,6 +3771,12 @@
 	Scheduler	Scheduler
 #. text in phone.rs
 	Search downloads	Search downloads
+#. text in phone.rs
+#. the phone's browser: the address bar's hint
+	Search or type an address	Search or type an address
+#. text in the Options window
+#. Options → Browser: the label over the list of search engines
+	Search with:	Search with:
 #. text in langpick.rs
 	Search:	Search:
 #. text in the Batch download window
@@ -4192,6 +4238,9 @@
 #. text in playlistdlg.rs
 #. button in Download video: stop listing a playlist's videos (those listed stay)
 	Stop listing	Stop listing
+#. text in phone.rs
+#. the phone's browser: the button that stops the page loading
+	Stop loading	Stop loading
 #. text in the tray icon's menu
 	Stop main download queue	Stop main download queue
 #. text in the Add torrent window
@@ -4358,9 +4407,9 @@
 #. text in the Download video window
 #. in Download video, on macOS and Linux (no button: the system installs it)
 	The best qualities, MP3, Opus and FLAC need ffmpeg: install it with your system's package manager (or Homebrew).	The best qualities, MP3, Opus and FLAC need ffmpeg: install it with your system's package manager (or Homebrew).
-#. text in phone.rs
-#. the phone's Browser page, until the app's own browser comes
-	The browser is coming soon	The browser is coming soon
+#. text in the Options window
+#. Options page title on a phone: the app's own web browser
+	The browser	The browser
 #. text in the settings
 #. an error: the browser's VPN or proxy extension logs in to its proxy itself, and MDM can't; Options → Proxy / Socks → Network adapter is where an adapter can be chosen
 	the browser's proxy (a VPN or proxy extension) asks for a login only that extension has: use the VPN's own app, or choose its network adapter in Options → Proxy / Socks	the browser's proxy (a VPN or proxy extension) asks for a login only that extension has: use the VPN's own app, or choose its network adapter in Options → Proxy / Socks
@@ -4698,6 +4747,9 @@
 	The User-Agent has a character a header can't hold	The User-Agent has a character a header can't hold
 #. text in a download's Properties window
 	The web page from which this file was obtained:	The web page from which this file was obtained:
+#. text in phone.rs
+#. the phone layout's preview on a computer: where the phone's browser shows its web page
+	The web page shows here on Android	The web page shows here on Android
 #. text in errors.rs
 #. why a file can't be taken out of a ZIP on its server (#1775): the ZIP was replaced on the server after its files were listed; Zip preview is the window that lists them
 	the ZIP changed on the server since its files were listed: open its Zip preview again	the ZIP changed on the server since its files were listed: open its Zip preview again
@@ -4830,6 +4882,9 @@
 #. text in the Add torrent window
 #. tooltip of the greyed "Create a folder for this torrent" checkbox: debrid downloads cannot use it
 	This option is available for direct BitTorrent downloads	This option is available for direct BitTorrent downloads
+#. text in browser.rs
+#. the phone's browser: a download the page made itself (a blob: or data: address), which MDM can't take
+	This page made the file itself, so Mister Download Manager can't download it.	This page made the file itself, so Mister Download Manager can't download it.
 #. text in the Options window
 #. Options → Accounts: a portable copy (it writes nothing outside its folder) keeps the sign-ins in its own settings, encrypted so that only this Windows account can read them
 	This portable copy keeps sign-ins and passwords in its own settings, encrypted for your Windows account.	This portable copy keeps sign-ins and passwords in its own settings, encrypted for your Windows account.
@@ -5138,9 +5193,6 @@
 #. text in finish.rs
 #. Snooze menu of the Download complete window: show no Download complete window until MDM is started again
 	Until MDM restarts	Until MDM restarts
-#. text in phone.rs
-#. the phone's Browser page, under "The browser is coming soon"
-	Until then, share a link from any browser to Mister Download Manager, or copy it and tap Add link.	Until then, share a link from any browser to Mister Download Manager, or copy it and tap Add link.
 #. button in the Options window
 #. button (short): move the account up the list (accounts are asked in the list's order)
 	Up	Up
@@ -5731,6 +5783,10 @@
 #. in Archive password: {name} is the archive's file name
 #. {name} = a file name (keep the braces as they are)
 	{name} is protected by a password:	{name} is protected by a password:
+#. text in browser.rs
+#. the phone's browser: a file the page made itself, saved in the phone's Download folder; {name} = the file's name
+#. {name} = a file name (keep the braces as they are)
+	{name} is saved in Download/MisterDownloadManager	{name} is saved in Download/MisterDownloadManager
 #. text in the settings
 #. Options → DNS: this service can't be asked this way; {how} is e.g. "plain DNS"
 #. {name} = a file name (keep the braces as they are)
@@ -6892,12 +6948,16 @@ menu	Applies the next time MDM starts	Applies the next time MDM starts
 menu	Aqua	Aqua
 #. menu command in the main window
 menu	Arrange files	Arrange files
+#. menu command in phone.rs
+menu	Back	Back
 #. menu command in the main window
 #. View → Theme: a style theme's name (KDE Plasma's look, the Linux desktop), a name: keep "Breeze" as written
 menu	Breeze	Breeze
 #. menu command in the main window
 #. verb: opens this category's download folder
 menu	Browse	Browse
+#. menu command in phone.rs
+menu	Browser settings	Browser settings
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	By &Description	By &Description
@@ -6953,6 +7013,8 @@ menu	Classic	Classic
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Clear all &filters	Clear all &filters
+#. menu command in phone.rs
+menu	Copy link	Copy link
 #. menu command in the main window
 menu	Copy magnet link	Copy magnet link
 #. menu command in the main window
@@ -6991,6 +7053,8 @@ menu	Download in order	Download in order
 #. View → Draw with: opens a window offering to download Mesa's software renderer (llvmpipe, keep the name), which draws MDM's windows with far less of the processor than Windows' own (WARP)
 #. the trailing ... means it opens a window: keep it
 menu	Download Mesa's software renderer (llvmpipe)...	Download Mesa's software renderer (llvmpipe)...
+#. menu command in phone.rs
+menu	Download video from this page	Download video from this page
 #. menu command in the main window
 #. View menu: submenu choosing what draws MDM's windows: OpenGL, or Direct3D, Vulkan or Metal (graphics systems)
 menu	Draw with	Draw with
@@ -7017,6 +7081,8 @@ menu	Find Next (F3)	Find Next (F3)
 #. menu command in the main window
 #. right-click → Torrent, a choice with a check mark (with Download in order): each file's first and last pieces first, which a video player needs to start
 menu	First and last pieces first	First and last pieces first
+#. menu command in phone.rs
+menu	Forward	Forward
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
@@ -7033,6 +7099,8 @@ menu	Hide drop target	Hide drop target
 #. menu command in the main window
 #. View → Theme: black and white with strong edges, for low vision
 menu	High contrast	High contrast
+#. menu command in phone.rs
+menu	Home page	Home page
 #. menu command in the main window
 #. View → Window system: a greyed note; MDM's windows are Wayland's now
 menu	In use: Wayland	In use: Wayland
@@ -7086,6 +7154,8 @@ menu	Open	Open
 menu	Open &torrent file...	Open &torrent file...
 #. menu command in the main window
 menu	Open folder	Open folder
+#. menu command in phone.rs
+menu	Open in another app	Open in another app
 #. menu command in the main window
 #. View → Theme: opens the folder where theme files go (TOML or JSON)
 menu	Open themes folder	Open themes folder
