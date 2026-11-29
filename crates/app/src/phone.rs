@@ -962,7 +962,8 @@ impl App {
         let p = ui.painter().clone();
         card(&p, winui::rect(at));
         let live: Vec<&Item> = self.items.iter().filter(|i| i.live.is_some()).collect();
-        let speed: f64 = live.iter().map(|i| i.rate()).sum();
+        // Folded from 0.0: a float sum of nothing is -0.0, which read "-0.000 KB/sec".
+        let speed = live.iter().map(|i| i.rate()).fold(0.0, |a, r| a + r);
         let unfinished: Vec<&Item> = self
             .items
             .iter()
