@@ -437,8 +437,7 @@ pub fn run(
                 typing: false,
                 interrupted: take_interrupted(),
                 applied: 1.0,
-                keyboard_seen: 0,
-                kept_down: None,
+                keyboard: Keyboard::default(),
             }))
         }),
     );
@@ -524,6 +523,78 @@ fn keyboard_points(pixels_per_point: f32) -> f32 {
         px / pixels_per_point
     } else {
         0.0
+    }
+}
+
+/// What the soft keyboard does after a pass ([`Keyboard::after_pass`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+enum KeyboardAct {
+    Show,
+    Hide,
+    /// No text box has the keys yet: hidden in this many seconds if none has them by then.
+    Wait(f64),
+    Nothing,
+}
+
+/// Whether the soft keyboard shows: the one place that decides it. It comes up when a text box
+/// gets the keys (or is tapped, after it was put away), and goes only once no box has had them
+/// for [`Keyboard::HIDE_AFTER`]: a frame in which none has them (a dialog giving its box the keys
+/// again, a page closing as another opens) never hides it, so it never goes and comes back,
+/// moving the page twice. Back with it up only puts it away ([`Keyboard::back`]).
+#[derive(Debug, Default)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+struct Keyboard {
+    /// The box it was brought up for, while it is up or put away by Back.
+    shown_for: Option<egui::Id>,
+    /// Back put it away; it stays away until the box is tapped or another box gets the keys.
+    put_away: bool,
+    /// Since when no box has had the keys (`ctx.input().time`).
+    no_box_since: Option<f64>,
+}
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+impl Keyboard {
+    /// How long no text box must have the keys before the keyboard goes (seconds).
+    const HIDE_AFTER: f64 = 0.25;
+
+    /// After a pass at `now`: `focused`, the text box that has the keys (None: none); `tapped`,
+    /// whether it was tapped in this pass.
+    fn after_pass(&mut self, focused: Option<egui::Id>, tapped: bool, now: f64) -> KeyboardAct {
+        let Some(id) = focused else {
+            if self.shown_for.is_none() {
+                return KeyboardAct::Nothing;
+            }
+            let since = *self.no_box_since.get_or_insert(now);
+            let waited = now - since;
+            if waited >= Self::HIDE_AFTER {
+                *self = Keyboard::default();
+                return KeyboardAct::Hide;
+            }
+            return KeyboardAct::Wait(Self::HIDE_AFTER - waited);
+        };
+        self.no_box_since = None;
+        if self.shown_for != Some(id) {
+            self.shown_for = Some(id);
+            self.put_away = false;
+            return KeyboardAct::Show;
+        }
+        if tapped {
+            // A tap on the box brings it back (after Back, or after its own button put it away).
+            self.put_away = false;
+            return KeyboardAct::Show;
+        }
+        KeyboardAct::Nothing
+    }
+
+    /// Back, the keyboard being `up` (its height over the surface): true when Back only puts it
+    /// away (the caller hides it); false when Back is the page's.
+    fn back(&mut self, up: bool) -> bool {
+        if up && self.shown_for.is_some() && !self.put_away {
+            self.put_away = true;
+            return true;
+        }
+        false
     }
 }
 
@@ -793,13 +864,8 @@ struct OnAndroid {
     interrupted: Vec<u64>,
     /// The display's factor in the window's zoom now ([`device_zoom`]).
     applied: f32,
-    /// The keyboard's height at the last frame ([`keyboard`]).
-    keyboard_seen: i32,
-    /// The keyboard was put away (Back, or its own button) while this text box had the keys: it
-    /// stays away, the box keeping its caret, until the box is tapped or another one has the
-    /// keys ([`Self::keep_keyboard_down`]). Without it a dialog that gives its box the keys
-    /// whenever none has them (Add URL) brought the keyboard straight back.
-    kept_down: Option<egui::Id>,
+    /// Whether the soft keyboard shows, decided in one place ([`Keyboard`]).
+    keyboard: Keyboard,
 }
 
 /// The app, waited for if the background runner is ticking it.
@@ -873,7 +939,7 @@ impl eframe::App for OnAndroid {
         eframe::App::ui(&mut *app, ui, frame);
         let closes = crate::crash::other_windows() || app.phone_overlay(ui.ctx());
         BACK_CLOSES.store(closes, std::sync::atomic::Ordering::Relaxed);
-        self.keep_keyboard_down(ui.ctx());
+        self.follow_keyboard(ui.ctx());
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
@@ -897,24 +963,17 @@ impl eframe::App for OnAndroid {
             _ => true,
         });
         // The keyboard and Back, as in Android's apps: Back while the keyboard is up only puts
-        // it away (the page and its box stay); put away by its own button, the same. The next
-        // Back goes to the page, the box letting go of the keys first (a box takes Esc for
-        // itself, and the page would never see it).
-        let height = KEYBOARD.load(std::sync::atomic::Ordering::Relaxed);
-        let focused = ctx.memory(|m| m.focused());
-        let wants = ctx.egui_wants_keyboard_input();
-        if wants && self.keyboard_seen > 0 && height == 0 {
-            self.kept_down = focused;
+        // it away (the page and its box stay). The next Back goes to the page, the box letting
+        // go of the keys first (a box takes Esc for itself, and the page would never see it).
+        let up = KEYBOARD.load(std::sync::atomic::Ordering::Relaxed) > 0;
+        if backs > 0 && self.keyboard.back(up) {
+            backs -= 1;
+            if let Some(activity) = ACTIVITY.get() {
+                activity.hide_soft_input(false);
+            }
         }
-        self.keyboard_seen = height;
-        if backs > 0 && wants {
-            if height > 0 && self.kept_down.is_none() {
-                backs -= 1;
-                self.kept_down = focused;
-            }
-            if backs > 0 {
-                ctx.memory_mut(|m| m.stop_text_input());
-            }
+        if backs > 0 && ctx.egui_wants_keyboard_input() {
+            ctx.memory_mut(|m| m.stop_text_input());
         }
         // Nothing for Back to close: the app goes to the background, as Android's apps do.
         if backs > 0 && !BACK_CLOSES.load(std::sync::atomic::Ordering::Relaxed) && to_back() {
@@ -945,27 +1004,32 @@ impl eframe::App for OnAndroid {
 
 #[cfg(target_os = "android")]
 impl OnAndroid {
-    /// After a pass: while the keyboard is kept away ([`Self::kept_down`]), the app doesn't ask
-    /// for it (no IME output, so egui-winit puts it away and doesn't show it again); a tap on the
-    /// box, or another box having the keys, asks for it again.
-    fn keep_keyboard_down(&mut self, ctx: &egui::Context) {
-        let Some(kept) = self.kept_down else {
-            return;
-        };
-        let focused = ctx.memory(|m| m.focused());
-        let tapped_box = ctx
+    /// After a pass: the soft keyboard shown or put away as [`Keyboard`] decides, and never by
+    /// egui-winit (no IME output: it would show and hide the keyboard each time a frame's text
+    /// box came and went, the page jumping with it).
+    fn follow_keyboard(&mut self, ctx: &egui::Context) {
+        ctx.output_mut(|o| o.ime = None);
+        let focused = ctx
+            .egui_wants_keyboard_input()
+            .then(|| ctx.memory(|m| m.focused()))
+            .flatten();
+        let tapped = ctx
             .input(|i| i.pointer.press_origin().filter(|_| i.pointer.any_pressed()))
             .zip(focused)
             .and_then(|(at, id)| ctx.read_response(id).map(|r| r.rect.contains(at)))
             .unwrap_or(false);
-        // The same box stays without the keyboard (a dialog that gives its box the keys again
-        // when none has them gives them to that same box); no box at all (its page closed), or
-        // another one, and the keyboard is asked for as usual again.
-        if tapped_box || focused != Some(kept) {
-            self.kept_down = None;
+        let now = ctx.input(|i| i.time);
+        let Some(activity) = ACTIVITY.get() else {
             return;
+        };
+        match self.keyboard.after_pass(focused, tapped, now) {
+            KeyboardAct::Show => activity.show_soft_input(false),
+            KeyboardAct::Hide => activity.hide_soft_input(false),
+            KeyboardAct::Wait(secs) => {
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(secs));
+            }
+            KeyboardAct::Nothing => {}
         }
-        ctx.output_mut(|o| o.ime = None);
     }
 
     /// The display's density and the user's font scale (Android's, [`display_changed`]) in the
@@ -1000,10 +1064,9 @@ impl OnAndroid {
             return;
         };
         if !ctx.egui_wants_keyboard_input() {
-            // No text box has the keys any more (its dialog closed): the keyboard goes.
-            if std::mem::take(&mut self.typing) {
-                activity.hide_soft_input(false);
-            }
+            // No text box has the keys any more (its dialog closed): the keyboard's text starts
+            // again empty. (The keyboard itself goes with [`Keyboard`].)
+            self.typing = false;
             if !self.typed.is_empty() {
                 self.typed.clear();
                 activity.set_text_input_state(TextInputState {
@@ -1407,6 +1470,47 @@ mod tests {
     }
 
     /// Shared text's links: in order, once each, without a sentence's punctuation.
+    #[test]
+    fn the_keyboard_goes_and_comes_only_once() {
+        let a = egui::Id::unique("address");
+        let b = egui::Id::unique("login");
+        let mut k = Keyboard::default();
+        // Nothing to type in: nothing happens.
+        assert_eq!(k.after_pass(None, false, 0.0), KeyboardAct::Nothing);
+        // A box gets the keys: it comes up, once.
+        assert_eq!(k.after_pass(Some(a), false, 0.1), KeyboardAct::Show);
+        assert_eq!(k.after_pass(Some(a), false, 0.2), KeyboardAct::Nothing);
+        // A frame without a box (a dialog giving its box the keys again): it stays.
+        assert!(matches!(
+            k.after_pass(None, false, 0.3),
+            KeyboardAct::Wait(_)
+        ));
+        assert_eq!(k.after_pass(Some(a), false, 0.32), KeyboardAct::Nothing);
+        // Another box: shown for it (already up, Android keeps it).
+        assert_eq!(k.after_pass(Some(b), false, 0.4), KeyboardAct::Show);
+        // Back with it up only puts it away; it stays away though the box keeps the keys.
+        assert!(k.back(true));
+        assert_eq!(k.after_pass(Some(b), false, 0.5), KeyboardAct::Nothing);
+        // The next Back is the page's.
+        assert!(!k.back(false));
+        assert!(!k.back(true));
+        // A tap on the box brings it back.
+        assert_eq!(k.after_pass(Some(b), true, 0.6), KeyboardAct::Show);
+        // The page closes: it goes, once no box has had the keys for a moment.
+        assert!(matches!(
+            k.after_pass(None, false, 1.0),
+            KeyboardAct::Wait(_)
+        ));
+        assert!(matches!(
+            k.after_pass(None, false, 1.1),
+            KeyboardAct::Wait(_)
+        ));
+        assert_eq!(k.after_pass(None, false, 1.3), KeyboardAct::Hide);
+        assert_eq!(k.after_pass(None, false, 1.4), KeyboardAct::Nothing);
+        // Back with no keyboard of ours: the page's.
+        assert!(!k.back(true));
+    }
+
     #[test]
     fn the_keyboards_height_is_an_inset_in_points() {
         keyboard(600);
