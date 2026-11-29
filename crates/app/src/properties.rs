@@ -531,8 +531,10 @@ impl Properties {
                 self.request_wanted = true;
             }
         }
-        // What follows moves down past them on a phone.
-        let o = o + vec2(0.0, PHONE_ROW * phone_rows);
+        // What follows moves down past them on a phone (`fit` measures from the page's own top,
+        // so it is given the same shift).
+        let shift = PHONE_ROW * phone_rows;
+        let o = o + vec2(0.0, shift);
         winui::etched_h(&p, o.x + 11.0, o.y + 378.0, w - 21.0);
         if !complete {
             let last = item.last_try.clone().unwrap_or_default();
@@ -541,7 +543,7 @@ impl Properties {
                 crate::i18n::t("Last try  {last}"),
                 &[("last", &last)],
             );
-            fit(ui, 11.0, 396.0, &last_try);
+            fit(ui, 11.0, 396.0 + shift, &last_try);
         }
         // The dialog's own error (a bad address) takes the Result line's place while it lasts.
         if let Some(e) = &self.error {
