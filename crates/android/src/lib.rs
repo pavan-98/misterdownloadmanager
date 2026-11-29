@@ -298,6 +298,57 @@ impl mdm_app::android::Host for JavaHost {
         self.call("open", [Some(kind), Some(target), None, None])
             .map(|_| ())
     }
+
+    fn browser(&self, op: &str, arg: &str) -> Result<(), String> {
+        self.call("browser", [Some(op), Some(arg), None, None])
+            .map(|_| ())
+    }
+}
+
+/// `Browser.nativeDownload(json)`: a download a page started in the phone's browser, or a link's
+/// "Download with MDM" ([`mdm_app::android::browser_download`]): `mdm`, `system` or `refused`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_misterdownloadmanager_android_Browser_nativeDownload<'local>(
+    mut env: jni::EnvUnowned<'local>,
+    _this: JObject<'local>,
+    json: JString<'local>,
+) -> JString<'local> {
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
+        let json = json.try_to_string(env)?;
+        env.new_string(mdm_app::android::browser_download(&json))
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `Browser.nativeState(json)`: the WebView's address, progress, Back and Forward changed.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_misterdownloadmanager_android_Browser_nativeState<'local>(
+    mut env: jni::EnvUnowned<'local>,
+    _this: JObject<'local>,
+    json: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let json = json.try_to_string(env)?;
+        mdm_app::android::browser_state(&json);
+        Ok(())
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `Browser.nativeLink(url)`: a `magnet:` link tapped in the phone's browser, to Add torrent
+/// as one opened with MDM ([`mdm_app::android::links_given`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_misterdownloadmanager_android_Browser_nativeLink<'local>(
+    mut env: jni::EnvUnowned<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let url = url.try_to_string(env)?;
+        mdm_app::android::links_given(&url);
+        Ok(())
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
 /// `MainActivity.nativeEditorAction()`: the soft keyboard's action key (Done, Go), which the

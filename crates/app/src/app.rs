@@ -569,6 +569,8 @@ enum Cmd {
     /// Android's share sheet for a finished download's file (only offered there: the desktop's
     /// systems have no such sheet MDM can call the same way).
     ShareFile,
+    /// The phone's browser's menu (phone.rs).
+    Browser(phone::BrowserAct),
     OpenFolder,
     Properties,
     /// Show or hide a list column (data slot).
@@ -1228,6 +1230,8 @@ enum Popup {
     PhoneMore,
     /// The phone's Settings page, Look: the themes (phone.rs).
     PhoneLook,
+    /// The phone's browser's ⋮ (phone.rs).
+    PhoneBrowser,
 }
 
 // The main window in a phone's layout (Android).
@@ -9709,6 +9713,7 @@ impl App {
                     dialogs::open_download_with(&d, moved_away);
                 }
             }
+            Cmd::Browser(act) => self.browser_act(act, ctx),
             Cmd::ShareFile => {
                 if let Some(d) = dest {
                     dialogs::share_download(&d, moved_away);
@@ -11300,6 +11305,7 @@ impl App {
             Popup::Node(node) => (self.node_entries(node), None),
             Popup::PhoneMore => (self.phone_more_entries(), None),
             Popup::PhoneLook => (vec![self.theme_menu()], None),
+            Popup::PhoneBrowser => (self.phone_browser_entries(), None),
             Popup::DropTarget => (
                 vec![
                     MenuEntry::Item("Show Mister Download Manager", Cmd::ShowMain, true, false),
@@ -15711,6 +15717,12 @@ impl App {
         chrome::tell_screen_readers(&ctx);
         crate::crash::step(crate::crash::Step::Dialogs);
         self.dialogs(&ctx);
+        // A phone: Back that no page took, and the browser's WebView over its tab (phone.rs).
+        if phone::active(&ctx) {
+            self.phone_after_pages(&ctx);
+        } else {
+            crate::browser::hide();
+        }
         crate::crash::frame_end();
         crate::renderer::frame_done(&ctx);
     }

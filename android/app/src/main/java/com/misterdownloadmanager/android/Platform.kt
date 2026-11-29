@@ -103,6 +103,8 @@ object Platform {
                 Opener.open(activity.get() ?: app, a.orEmpty(), b.orEmpty())
                 "ok:"
             }
+            // The phone's browser (Browser.kt): where it goes, and what it does.
+            "browser" -> Browser.op(a.orEmpty(), b.orEmpty())
             "toBack" -> activity.get()?.let {
                 it.runOnUiThread { it.moveTaskToBack(true) }
                 "ok:"

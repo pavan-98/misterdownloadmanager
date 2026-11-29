@@ -69,6 +69,7 @@ pub(crate) fn sheet<R>(
     body: impl FnOnce(&mut Ui) -> R,
 ) -> (R, bool) {
     let _ = bg;
+    mark_covered(ctx);
     let room = ctx.content_rect();
     let rise = ctx.data_mut(|d| d.remove_temp::<f32>(sheet_rise_key()));
     if let Some(height) = rise {
@@ -400,6 +401,20 @@ pub(crate) fn sheet_back(ctx: &egui::Context) {
 }
 
 /// Whether the main window takes the phone's layout now.
+/// A page or a menu sheet over the main window was drawn this frame ([`covered`]).
+fn mark_covered(ctx: &egui::Context) {
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("phone-covered"), frame));
+}
+
+/// Whether a page or a menu sheet is over the main window: drawn this frame or the last. The
+/// main window's Back (ending selection, the search, going back a tab) is the page's while one
+/// is over it, and the browser's WebView hides under it.
+pub(crate) fn covered(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<u64>(egui::Id::unique("phone-covered")))
+        .is_some_and(|f| f + 1 >= ctx.cumulative_frame_nr())
+}
+
 pub fn active(ctx: &egui::Context) -> bool {
     (cfg!(target_os = "android") && ctx.content_rect().width() < PHONE_WIDTH) || preview()
 }
@@ -429,7 +444,7 @@ pub(crate) fn font_bold(size: f32) -> egui::FontId {
 pub(crate) enum Tab {
     #[default]
     Downloads,
-    /// A placeholder until the phone's browser comes (its own work).
+    /// The phone's own browser (browser.rs).
     Browser,
     Queues,
     Settings,
@@ -523,7 +538,9 @@ impl App {
                 self.phone_downloads(ui, page, tab == Tab::Queues, &mut chosen)
             }
             Tab::Browser => {
-                browser_page(ui, page);
+                if let Some(c) = self.browser_page(ui, page) {
+                    chosen = Some((c, None));
+                }
                 false
             }
             Tab::Settings => {
@@ -581,13 +598,8 @@ impl App {
         } else if let Some(t) = nav_bar(ui, nav, tab) {
             set_tab(&ctx, t);
         }
-        // Back on another page than Downloads goes to Downloads (a menu over it closes first).
-        if tab != Tab::Downloads
-            && self.popup.is_none()
-            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-        {
-            set_tab(&ctx, Tab::Downloads);
-        }
+        // Back on another page than Downloads goes to Downloads: once the pages over it have
+        // had it ([`App::phone_after_pages`]).
 
         // A row's menu, the "more" menu, a chip's: the desktop's entries, in a sheet from the
         // bottom with rows a finger can hit ([`menu_sheet`]).
@@ -747,9 +759,10 @@ impl App {
             };
             *chosen = Some((cmd, Some(ids[i])));
         }
-        // Back ends selection mode (a menu over it closes first).
+        // Back ends selection mode (a menu or a page over it closes first).
         if picking
             && self.popup.is_none()
+            && !covered(&ctx)
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
         {
             picking = false;
@@ -901,9 +914,11 @@ impl App {
             // (A picked download's menu acts on every one picked.)
             self.open_popup_asked(Popup::Item(self.selection.ids().first().copied()), at, &ctx);
         }
-        // Back ends the search (a menu over it closes first), and the search ends with it.
+        // Back ends the search (a menu or a page over it closes first), and the search ends
+        // with it.
         if searching
             && self.popup.is_none()
+            && !covered(&ctx)
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
         {
             searching = false;
@@ -1485,57 +1500,6 @@ impl App {
 /// The summary card's height ([`App::summary_card`]).
 const SUMMARY_H: f32 = 112.0;
 
-/// The Browser page in `page` while the phone's browser is being made: its top bar, and a word
-/// of what comes, and what works meanwhile (Share).
-fn browser_page(ui: &mut Ui, page: egui::Rect) {
-    let top = egui::Rect::from_min_size(page.min, egui::vec2(page.width(), BAR_H));
-    top_bar(ui, top);
-    logo(
-        ui,
-        egui::Rect::from_center_size(
-            pos2(top.min.x + PAD + 15.0, top.center().y),
-            egui::vec2(30.0, 30.0),
-        ),
-    );
-    lead_text(
-        ui,
-        pos2(top.min.x + PAD + 40.0, top.center().y),
-        Tab::Browser.label(),
-        font_bold(20.0),
-        colors().phone_text,
-    );
-    let c = pos2(page.center().x, top.max.y + (page.max.y - top.max.y) * 0.4);
-    let p = ui.painter();
-    icon(
-        p,
-        c + egui::vec2(0.0, -44.0),
-        56.0,
-        Ico::Globe,
-        colors().phone_muted,
-        2.0,
-    );
-    // i18n: the phone's Browser page, until the app's own browser comes
-    let title = crate::i18n::t("The browser is coming soon");
-    let width = page.width() - 2.0 * 32.0;
-    let galley = |text: &str, f: egui::FontId, color| {
-        let mut job = egui::text::LayoutJob::simple(text.to_owned(), f, color, width);
-        job.halign = egui::Align::Center;
-        p.layout_job(job)
-    };
-    let g = galley(title, font_bold(18.0), colors().phone_text);
-    let gh = g.size().y;
-    p.galley(pos2(c.x, c.y), g, colors().phone_text);
-    let sub = galley(
-        // i18n: the phone's Browser page, under "The browser is coming soon"
-        crate::i18n::t(
-            "Until then, share a link from any browser to Mister Download Manager, or copy it and tap Add link.",
-        ),
-        font(14.0),
-        colors().phone_muted,
-    );
-    p.galley(pos2(c.x, c.y + gh + 10.0), sub, colors().phone_muted);
-}
-
 /// The bottom bar in `at`, `tab` chosen: each page's icon over its name, the chosen one in the
 /// accent with a short line under it. The page a tap asks for.
 fn nav_bar(ui: &mut Ui, at: egui::Rect, tab: Tab) -> Option<Tab> {
@@ -1818,6 +1782,7 @@ pub(crate) enum Ico {
     Copy,
     File,
     Pencil,
+    Reload,
 }
 
 /// `ico` centred on `c` (screen), `size` pt square, in `color`, its lines `width` (in the
@@ -1892,6 +1857,21 @@ pub(crate) fn icon(
             line(&[(12.0, 4.0), (12.0, 15.0)]);
             line(&[(7.0, 10.0), (12.0, 15.0), (17.0, 10.0)]);
             line(&[(5.0, 20.0), (19.0, 20.0)]);
+        }
+        Ico::Reload => {
+            // Most of a circle, its open end at the top right, an arrowhead on it.
+            let pts: Vec<(f32, f32)> = (0..=20)
+                .map(|k| {
+                    let a = std::f32::consts::PI * (0.35 + 1.55 * k as f32 / 20.0);
+                    (12.0 + 7.5 * a.cos(), 12.0 - 7.5 * a.sin())
+                })
+                .collect();
+            line(&pts);
+            let end = (
+                12.0 + 7.5 * (0.35f32 * std::f32::consts::PI).cos(),
+                12.0 - 7.5 * (0.35f32 * std::f32::consts::PI).sin(),
+            );
+            line(&[(end.0 - 4.5, end.1 - 0.5), end, (end.0 + 0.5, end.1 + 4.5)]);
         }
         Ico::Globe => {
             p.circle_stroke(at(12.0, 12.0), 9.0 * s, stroke);
@@ -2555,6 +2535,8 @@ enum Glyph {
     SelectAll,
     /// A magnifying glass: search the list.
     Search,
+    /// A round arrow: reload the page (the browser).
+    Reload,
 }
 
 /// A square button of a top bar at English `at`, named `label` for a screen reader; true when
@@ -2578,6 +2560,7 @@ fn bar_button(
         Glyph::Back => Ico::Back,
         Glyph::SelectAll => Ico::SelectAll,
         Glyph::Search => Ico::Search,
+        Glyph::Reload => Ico::Reload,
     };
     icon(p, screen.center(), 22.0, ico, colors().phone_text, 1.8);
     winui::expose(&r, egui::Role::Button, label, true, None);
@@ -2636,6 +2619,7 @@ fn menu_sheet<C: Clone>(
     leaving: f32,
 ) -> PopupResult<C> {
     let ctx = ui.ctx().clone();
+    mark_covered(&ctx);
     let path_id = egui::Id::unique(("phone-menu-path", serial));
     // Opened on a submenu (the sort button, a submenu from the drawer): this many levels in,
     // where going back closes it.
@@ -2900,5 +2884,337 @@ impl App {
         self.commands_wait = true;
         self.tick(ctx);
         self.commands_wait = false;
+    }
+}
+
+/// What the phone's browser's ⋮ menu does ([`App::phone_browser_entries`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum BrowserAct {
+    Back,
+    Forward,
+    Home,
+    CopyLink,
+    /// The page in the phone's own browser (Chrome, Firefox...).
+    OpenElsewhere,
+    /// The page's video, by the Download video page (yt-dlp).
+    PageVideo,
+    /// Options → Browser.
+    Settings,
+}
+
+/// The page of Options that holds the browser's settings (options.rs `BROWSER_PAGE`).
+const BROWSER_OPTIONS: usize = crate::options::BROWSER_PAGE;
+
+/// The browser's address bar is being typed in.
+fn editing_id() -> egui::Id {
+    egui::Id::unique("phone-browser-editing")
+}
+
+/// Where the WebView goes this frame (the Browser tab's page under its bar).
+fn browser_body_id() -> egui::Id {
+    egui::Id::unique("phone-browser-body")
+}
+
+/// The host of `url`, as the address bar shows a page it isn't editing (`www.` left out).
+fn shown_host(url: &str) -> String {
+    url::Url::parse(url)
+        .ok()
+        .and_then(|u| {
+            u.host_str()
+                .map(|h| h.trim_start_matches("www.").to_owned())
+        })
+        .unwrap_or_else(|| url.to_owned())
+}
+
+impl App {
+    /// The Browser tab in `page` (browser.rs): its bar (the address, which a tap edits; Reload
+    /// or Stop; ⋮), the page's progress under it, and the room under them where the WebView
+    /// goes ([`App::phone_after_pages`]). The command ⋮ asks for, if any.
+    fn browser_page(&mut self, ui: &mut Ui, page: egui::Rect) -> Option<Cmd> {
+        let ctx = ui.ctx().clone();
+        let state = crate::browser::state();
+        let top = egui::Rect::from_min_size(page.min, egui::vec2(page.width(), BAR_H));
+        top_bar(ui, top);
+        let side = TOUCH;
+        let y0 = top.min.y + (BAR_H - side) / 2.0;
+        let more_at =
+            egui::Rect::from_min_size(pos2(top.max.x - 6.0 - side, y0), egui::vec2(side, side));
+        let reload_at = more_at.translate(egui::vec2(-side, 0.0));
+        let field = egui::Rect::from_min_max(
+            pos2(top.min.x + PAD - 4.0, top.min.y + 8.0),
+            pos2(reload_at.min.x - 2.0, top.max.y - 8.0),
+        );
+        let screen = winui::rect(field);
+        let p = ui.painter().clone();
+        p.rect_filled(screen, field.height() / 2.0, colors().phone_field);
+        p.rect_stroke(
+            screen,
+            field.height() / 2.0,
+            egui::Stroke::new(1.0, colors().phone_field_border),
+            egui::StrokeKind::Inside,
+        );
+        let globe = pos2(field.min.x + 20.0, field.center().y);
+        icon(
+            &p,
+            winui::rect(egui::Rect::from_center_size(globe, egui::vec2(18.0, 18.0))).center(),
+            18.0,
+            Ico::Globe,
+            colors().phone_muted,
+            1.8,
+        );
+        let text_at = egui::Rect::from_min_max(
+            pos2(field.min.x + 36.0, field.min.y + 4.0),
+            pos2(field.max.x - 14.0, field.max.y - 4.0),
+        );
+        let mut editing = ctx
+            .data(|d| d.get_temp::<bool>(editing_id()))
+            .unwrap_or(false);
+        let typed_id = editing_id().with("typed");
+        // i18n: the phone's browser: the address bar's hint
+        let hint = crate::i18n::t("Search or type an address");
+        if editing {
+            let mut typed: String = ctx.data(|d| d.get_temp(typed_id)).unwrap_or_default();
+            let edit = ui.put(
+                winui::rect(text_at),
+                egui::TextEdit::singleline(&mut typed)
+                    .font(font(16.0))
+                    .text_color(colors().phone_text)
+                    .frame(egui::Frame::NONE)
+                    .hint_text(hint)
+                    .id(egui::Id::unique("phone-browser-address")),
+            );
+            if ctx
+                .data_mut(|d| d.remove_temp::<bool>(editing_id().with("focus")))
+                .is_some()
+            {
+                edit.request_focus();
+            }
+            let entered = edit.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Enter));
+            if entered {
+                if let Some(address) =
+                    crate::browser::address_of(&typed, &self.settings.browser_search)
+                {
+                    crate::browser::act("go", &address);
+                }
+                editing = false;
+            }
+            ctx.data_mut(|d| d.insert_temp(typed_id, typed));
+        } else {
+            let (shown, color) = if state.url.is_empty() || state.url == "about:blank" {
+                (hint.to_owned(), colors().phone_muted)
+            } else {
+                (shown_host(&state.url), colors().phone_text)
+            };
+            let shown = elide(ui, &shown, font(16.0), text_at.width());
+            lead_text(
+                ui,
+                pos2(text_at.min.x, field.center().y),
+                &shown,
+                font(16.0),
+                color,
+            );
+            let r = ui.interact(
+                screen,
+                egui::Id::unique("phone-browser-field"),
+                egui::Sense::click(),
+            );
+            winui::expose(&r, egui::Role::TextInput, hint, true, None);
+            if r.clicked() {
+                editing = true;
+                ctx.data_mut(|d| {
+                    d.insert_temp(typed_id, state.url.clone());
+                    d.insert_temp(editing_id().with("focus"), true);
+                });
+            }
+        }
+        ctx.data_mut(|d| d.insert_temp(editing_id(), editing));
+        if state.loading {
+            if bar_button(
+                ui,
+                reload_at,
+                "phone-browser-stop",
+                Glyph::Close,
+                // i18n: the phone's browser: the button that stops the page loading
+                crate::i18n::t("Stop loading"),
+            ) {
+                crate::browser::act("stop", "");
+            }
+        } else if bar_button(
+            ui,
+            reload_at,
+            "phone-browser-reload",
+            Glyph::Reload,
+            // i18n: the phone's browser: the button that loads the page again
+            crate::i18n::t("Reload"),
+        ) {
+            crate::browser::act("reload", "");
+        }
+        if bar_button(
+            ui,
+            more_at,
+            "phone-browser-more",
+            Glyph::More,
+            crate::i18n::t("More options"),
+        ) {
+            self.open_phone_menu(Popup::PhoneBrowser, Vec::new(), &ctx);
+        }
+        // The page's progress: a line along the bar's bottom while it loads.
+        if state.loading {
+            let done = f32::from(state.progress.clamp(5, 100)) / 100.0;
+            let line = egui::Rect::from_min_size(
+                pos2(top.min.x, top.max.y - 3.0),
+                egui::vec2(top.width() * done, 3.0),
+            );
+            p.rect_filled(winui::rect(line), 0.0, colors().phone_accent);
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        let body = egui::Rect::from_min_max(pos2(page.min.x, top.max.y), page.max);
+        p.rect_filled(winui::rect(body), 0.0, colors().phone_surface);
+        // (Its frame read first: the context can't be read inside its own data.)
+        let (at, frame) = (winui::rect(body), ctx.cumulative_frame_nr());
+        ctx.data_mut(|d| d.insert_temp(browser_body_id(), (at, frame)));
+        // Only Android has a WebView to lay here: the desktop's phone preview says so.
+        if !cfg!(target_os = "android") {
+            icon(
+                &p,
+                winui::rect(body).center() - egui::vec2(0.0, 30.0),
+                48.0,
+                Ico::Globe,
+                colors().phone_muted,
+                2.0,
+            );
+            p.text(
+                winui::rect(body).center() + egui::vec2(0.0, 20.0),
+                egui::Align2::CENTER_CENTER,
+                // i18n: the phone layout's preview on a computer: where the phone's browser shows its web page
+                crate::i18n::t("The web page shows here on Android"),
+                font(14.0),
+                colors().phone_muted,
+            );
+        }
+        None
+    }
+
+    /// The browser's ⋮ menu.
+    pub(super) fn phone_browser_entries(&self) -> Vec<MenuEntry<Cmd>> {
+        use MenuEntry::{Item as I, Sep};
+        let state = crate::browser::state();
+        let page = state.url.starts_with("http://") || state.url.starts_with("https://");
+        let mut entries = vec![
+            I("Back", Cmd::Browser(BrowserAct::Back), state.back, false),
+            I(
+                "Forward",
+                Cmd::Browser(BrowserAct::Forward),
+                state.forward,
+                false,
+            ),
+            I("Home page", Cmd::Browser(BrowserAct::Home), true, false),
+            Sep,
+            I("Copy link", Cmd::Browser(BrowserAct::CopyLink), page, false),
+            I(
+                "Open in another app",
+                Cmd::Browser(BrowserAct::OpenElsewhere),
+                page,
+                false,
+            ),
+        ];
+        // The page's video by yt-dlp: not from a site this edition doesn't download from
+        // (edition.rs).
+        entries.push(I(
+            "Download video from this page",
+            Cmd::Browser(BrowserAct::PageVideo),
+            page && crate::edition::refused(&state.url).is_none(),
+            false,
+        ));
+        entries.push(Sep);
+        entries.push(I(
+            "Browser settings",
+            Cmd::Browser(BrowserAct::Settings),
+            true,
+            false,
+        ));
+        entries
+    }
+
+    /// One of the browser menu's commands.
+    pub(super) fn browser_act(&mut self, act: BrowserAct, ctx: &egui::Context) {
+        let url = crate::browser::state().url;
+        match act {
+            BrowserAct::Back => crate::browser::act("back", ""),
+            BrowserAct::Forward => crate::browser::act("forward", ""),
+            BrowserAct::Home => crate::browser::act(
+                "go",
+                &crate::browser::home_of(
+                    &self.settings.browser_home,
+                    &self.settings.browser_search,
+                ),
+            ),
+            BrowserAct::CopyLink => crate::copy_text(ctx, url),
+            BrowserAct::OpenElsewhere => crate::launch::open_page(&url),
+            BrowserAct::PageVideo => self.handle_command(
+                mdm_ipc::Command {
+                    video_page: Some(url),
+                    ..Default::default()
+                },
+                ctx,
+            ),
+            BrowserAct::Settings => {
+                self.run(Cmd::Options, None, ctx);
+                self.options = self.options.take().map(|o| o.on_page(BROWSER_OPTIONS));
+            }
+        }
+    }
+
+    /// After the pages over the main window had their turn this frame: Back that none of them
+    /// took (another tab than Downloads goes back to it; the browser goes back a page first),
+    /// and the browser's WebView, laid over its tab's page while nothing is over it.
+    pub(super) fn phone_after_pages(&mut self, ctx: &egui::Context) {
+        let tab = current_tab(ctx);
+        let over = covered(ctx) || self.popup.is_some();
+        if tab != Tab::Downloads
+            && !over
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            let state = crate::browser::state();
+            let editing = ctx
+                .data(|d| d.get_temp::<bool>(editing_id()))
+                .unwrap_or(false);
+            if tab != Tab::Browser {
+                set_tab(ctx, Tab::Downloads);
+            } else if editing {
+                ctx.data_mut(|d| d.insert_temp(editing_id(), false));
+            } else if state.back || state.full_screen {
+                crate::browser::act("back", "");
+            } else {
+                set_tab(ctx, Tab::Downloads);
+            }
+        }
+        let body = ctx
+            .data(|d| d.get_temp::<(egui::Rect, u64)>(browser_body_id()))
+            .filter(|(_, frame)| *frame == ctx.cumulative_frame_nr())
+            .map(|(r, _)| r);
+        match body {
+            Some(body) if tab == Tab::Browser && !over => {
+                let ppp = ctx.pixels_per_point();
+                let px = |v: f32| (v * ppp).round() as i32;
+                let s = &self.settings;
+                crate::browser::place(crate::browser::Place {
+                    shown: true,
+                    x: px(body.min.x),
+                    y: px(body.min.y),
+                    w: px(body.width()),
+                    h: px(body.height()),
+                    editing: ctx
+                        .data(|d| d.get_temp::<bool>(editing_id()))
+                        .unwrap_or(false),
+                    home: crate::browser::home_of(&s.browser_home, &s.browser_search),
+                    javascript: s.browser_javascript,
+                    private: s.browser_private,
+                    dark: crate::theme::dark_surface(),
+                    words: crate::browser::Words::now(),
+                });
+            }
+            _ => crate::browser::hide(),
+        }
     }
 }

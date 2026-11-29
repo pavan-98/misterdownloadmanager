@@ -621,6 +621,14 @@ pub struct Settings {
     /// Into a folder named after the archive: 0 when it holds several things at its top (smart),
     /// 1 always, 2 never.
     pub extract_subfolder: u8,
+    /// Options → Browser (the phone's own browser, browser.rs): its first page (empty: the
+    /// search engine's own), its search (`%s`: the words; Google's at first), whether pages run
+    /// JavaScript, and private browsing (no cookies or site data kept once the app goes to the
+    /// background).
+    pub browser_home: String,
+    pub browser_search: String,
+    pub browser_javascript: bool,
+    pub browser_private: bool,
     /// Options → Archives (#1661): test a ZIP, 7z or RAR when its download completes (every
     /// entry read back and checked) before it counts as done. On: a broken archive is found
     /// then, not when someone opens it much later.
@@ -834,6 +842,10 @@ impl Default for Settings {
             extract_in_place: false,
             seven_zip_path: String::new(),
             extract_subfolder: 0,
+            browser_home: String::new(),
+            browser_search: crate::browser::DEFAULT_SEARCH.to_owned(),
+            browser_javascript: true,
+            browser_private: false,
             test_archives: true,
             test_archives_gb: 4,
             grabber_check: true,

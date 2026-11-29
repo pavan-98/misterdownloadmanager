@@ -3,6 +3,8 @@
 mod app;
 mod archtest;
 mod batch;
+// The phone's own browser, on its Browser tab (Android's WebView; phone.rs).
+mod browser;
 mod browsericons;
 mod categories;
 mod checksum;

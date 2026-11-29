@@ -124,6 +124,68 @@ pub trait Host: Send + Sync + 'static {
     /// figures) and those just completed, with the words their notifications need
     /// ([`notices::notices_json`]).
     fn downloads(&self, json: &str);
+    /// The phone's browser (Browser.kt): `op` is `place` (`arg`: where the WebView goes and how
+    /// it browses, `crate::browser::Place` as JSON), `go` (`arg`: an address), `back`,
+    /// `forward`, `reload`, `stop` or `clear` (every cookie and site's data).
+    fn browser(&self, op: &str, arg: &str) -> Result<(), String> {
+        let _ = (op, arg);
+        Err("no browser here".into())
+    }
+}
+
+/// One of the browser's actions, by the WebView ([`Host::browser`]).
+#[cfg(target_os = "android")]
+pub fn browser(op: &str, arg: &str) {
+    if let Some(Err(e)) = host().map(|h| h.browser(op, arg)) {
+        tracing::warn!("the browser's {op}: {e}");
+    }
+}
+
+/// The WebView's state changed (its address, how far the page has loaded, Back and Forward):
+/// the bar shows it at the next frame.
+#[cfg(target_os = "android")]
+pub fn browser_state(json: &str) {
+    if crate::browser::set_state(json)
+        && let Some(ctx) = CONTEXT.get()
+    {
+        ctx.request_repaint();
+    }
+}
+
+/// A download a page started in the phone's browser, or a link's "Download with MDM" (JSON,
+/// `crate::browser::Found`): `mdm` when MDM takes it (Download File Info opens), `system` when
+/// Options' rules leave it to Android's own downloads (Browser.kt hands it to them, with its
+/// cookies), `refused` for anything else (said to the person when it's this edition's rule).
+#[cfg(target_os = "android")]
+pub fn browser_download(json: &str) -> &'static str {
+    let found = match serde_json::from_str::<crate::browser::Found>(json) {
+        Ok(f) => f,
+        Err(e) => {
+            tracing::warn!("the browser's download: {e}");
+            return "refused";
+        }
+    };
+    // An address this edition doesn't download from goes nowhere, not even to the system's
+    // downloads (`hand` says why).
+    if crate::edition::refused(&found.url).is_some() {
+        hand(mdm_ipc::Command {
+            url: Some(found.url),
+            ..Default::default()
+        });
+        return "refused";
+    }
+    match crate::browser::decide(found, &mdm_ipc::capture::CaptureRules::load()) {
+        crate::browser::Verdict::Take(cmd) => {
+            tracing::info!("the browser's download handed to MDM");
+            hand(*cmd);
+            "mdm"
+        }
+        crate::browser::Verdict::System(why) => {
+            tracing::info!("the browser's download left to the system ({why:?})");
+            "system"
+        }
+        crate::browser::Verdict::Refused => "refused",
+    }
 }
 
 /// The clipboard's text ([`Host::clipboard`]), as lib.rs `clipboard_text` reads it elsewhere.

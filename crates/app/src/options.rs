@@ -157,6 +157,8 @@ fn set_rule_rows(s: &mut Settings, rows: &[RuleRow]) {
 
 /// Options → Remote's page number (the tabs' numbers).
 const REMOTE_PAGE: usize = 11;
+/// The phone's browser's page (browser.rs): only in a phone's list of sections.
+pub(crate) const BROWSER_PAGE: usize = 12;
 /// Test browser integration: from a check's line to the path under it (#818).
 const DETAIL_H: f32 = 18.0;
 /// What the Sites Logins list shows in place of a password: the same for every one; nothing
@@ -352,6 +354,8 @@ pub struct OptionsDialog {
     programs_asked: bool,
     /// The browsers check list's scroll and selection.
     browser_rows: winui::RowList,
+    /// Options → Browser's Clear was pressed (it says so).
+    browser_cleared: bool,
     category: usize,
     cat_dir: String,
     /// Connection → "Default max. conn. number", as typed.
@@ -556,6 +560,7 @@ impl OptionsDialog {
         OptionsDialog {
             from,
             browser_rows: Default::default(),
+            browser_cleared: false,
             cat_dir: display_dir(&s.category_dir(Category::General, downloads)),
             conns: s.max_connections.clamp(1, s.connection_limit()).to_string(),
             mb: s.limits_mb.to_string(),
@@ -699,6 +704,7 @@ impl OptionsDialog {
                 9 => self.regional(ui, o),
                 10 => self.archives(ui, o),
                 REMOTE_PAGE => self.remote_page(ui, o),
+                BROWSER_PAGE => self.browser(ui, o),
                 8 => self.sounds(ui, o),
                 _ => self.regional(ui, o),
             }
@@ -3509,6 +3515,134 @@ impl OptionsDialog {
 
     /// Regional (ours): how dates and times are written in the list and the Scheduler, as the
     /// system's region writes them or the user's own way.
+    /// The phone's browser (browser.rs): its first page, its search, JavaScript, private
+    /// browsing, and its cookies and site data cleared.
+    fn browser(&mut self, ui: &mut Ui, o: Pos2) {
+        let p = ui.painter().clone();
+        // i18n: Options page title on a phone: the app's own web browser
+        let title = crate::i18n::mark("The browser");
+        let w = winui::text_width_font(&p, winui::tahoma_bold(), crate::i18n::t(title));
+        header(
+            ui,
+            o,
+            Icon::PageGeneral,
+            title,
+            true,
+            406.0 - w,
+            61.0,
+            406.0,
+        );
+        let s = &mut self.s;
+        // i18n: Options → Browser: group box title
+        group(ui, o, 16.0, 92.0, 392.0, 300.0, "Pages and search");
+        text(
+            &p,
+            o.x + 30.0,
+            o.y + 112.0,
+            // i18n: Options → Browser: the label over the box of the browser's first page
+            crate::i18n::t("Home page (empty: the search engine's):"),
+            LIGHT_TEXT(),
+        );
+        winui::edit_light(
+            ui,
+            r(o, 30.0, 120.0, 364.0, 21.0),
+            &mut s.browser_home,
+            true,
+            false,
+        );
+        text(
+            &p,
+            o.x + 30.0,
+            o.y + 166.0,
+            // i18n: Options → Browser: the label over the list of search engines
+            crate::i18n::t("Search with:"),
+            LIGHT_TEXT(),
+        );
+        let engines = crate::browser::SEARCH_ENGINES;
+        let at = engines
+            .iter()
+            .position(|(_, url, _)| *url == s.browser_search)
+            .unwrap_or(engines.len());
+        let items = [
+            engines[0].0,
+            engines[1].0,
+            engines[2].0,
+            // i18n: Options → Browser: a search engine the user names by its address
+            crate::i18n::mark("Another, by its address"),
+        ];
+        if let Some(i) = winui::combo_light(
+            ui,
+            r(o, 30.0, 174.0, 364.0, 21.0),
+            &items,
+            at,
+            true,
+            "opt-browser-search",
+        ) {
+            s.browser_search = match engines.get(i) {
+                Some((_, url, _)) => (*url).to_owned(),
+                None => String::new(),
+            };
+        }
+        if at == engines.len() {
+            winui::edit_light(
+                ui,
+                r(o, 30.0, 202.0, 364.0, 21.0),
+                &mut s.browser_search,
+                true,
+                false,
+            );
+            winui::paragraph(
+                &p,
+                o.x + 30.0,
+                o.y + 240.0,
+                // i18n: Options → Browser: under the box of another search engine's address; keep %s as it is
+                crate::i18n::t("Its search's address, with %s where the words go."),
+                LIGHT_TEXT(),
+                o.x + 400.0,
+                13.0,
+            );
+        }
+        winui::checkbox_light(
+            ui,
+            o + vec2(30.0, 262.0),
+            &mut s.browser_javascript,
+            // i18n: Options → Browser check box
+            "Let pages run JavaScript",
+            true,
+        );
+        winui::checkbox_light(
+            ui,
+            o + vec2(30.0, 290.0),
+            &mut s.browser_private,
+            // i18n: Options → Browser check box: no cookies or site data kept once the app goes to the background
+            "Private browsing",
+            true,
+        );
+        if winui::button_light(
+            ui,
+            r(o, 30.0, 326.0, 250.0, 26.0),
+            // i18n: Options → Browser: a button that deletes every cookie and every site's data in the app's browser
+            "Clear cookies and site data",
+            ButtonKind::Normal,
+            false,
+        )
+        .clicked()
+        {
+            crate::browser::act("clear", "");
+            self.browser_cleared = true;
+        }
+        if self.browser_cleared {
+            text(
+                &p,
+                o.x + 30.0,
+                o.y + 372.0,
+                // i18n: Options → Browser: said once the cookies and site data are cleared
+                crate::i18n::t("Cleared."),
+                LIGHT_TEXT(),
+            );
+        }
+    }
+
     fn regional(&mut self, ui: &mut Ui, o: Pos2) {
         let p = ui.painter().clone();
         header(
@@ -6382,7 +6516,7 @@ fn tab_row(
 
 /// The sections a phone lists (page, tab title), in the tabs' order. Not on Android: Sounds (no
 /// sound player there yet) and Remote (no desktop browser add-on to pair with a phone's MDM).
-const PHONE_SECTIONS: [(usize, &str); 10] = [
+const PHONE_SECTIONS: [(usize, &str); 11] = [
     (0, "General"),
     (1, "File types"),
     (2, "Save to"),
@@ -6393,6 +6527,8 @@ const PHONE_SECTIONS: [(usize, &str); 10] = [
     (7, "Accounts"),
     (9, "Regional"),
     (10, "Archives"),
+    // i18n: Options section on a phone: the settings of the app's own web browser
+    (BROWSER_PAGE, "Browser"),
 ];
 
 /// A row of the phone's list of sections.

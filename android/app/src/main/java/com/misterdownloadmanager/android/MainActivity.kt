@@ -25,6 +25,7 @@ class MainActivity : GameActivity() {
         super.onCreate(savedInstanceState)
         // The keystore, alarms, locks and the downloads' service, for the app (libmdm.so).
         Platform.init(this)
+        Browser.init(this)
         nativeHost(Platform)
         display()
         // Started for a link (Share, or one opened with MDM): it goes to the app.
@@ -151,6 +152,7 @@ class MainActivity : GameActivity() {
     /** In the background: the app's work (queues, a download's end) goes on without a window. */
     override fun onStop() {
         nativeVisible(0)
+        Browser.stopped()
         super.onStop()
     }
 
