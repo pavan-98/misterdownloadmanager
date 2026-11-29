@@ -250,11 +250,11 @@ pub struct Found {
     /// The WebView's cookies for `url` (`CookieManager.getCookie`), HttpOnly ones too.
     pub cookies: Option<String>,
     pub user_agent: Option<String>,
-    /// The name the WebView guessed (`URLUtil.guessFileName`: Content-Disposition, the address,
-    /// the type).
-    pub name: Option<String>,
-    /// Content-Disposition gave none: the name is only the address's or the type's guess.
-    pub name_guessed: bool,
+    /// The server's `Content-Disposition`, as it sent it. Its name is read here as the engine
+    /// reads it for any download (`mdm_engine::naming::disposition_name`): the WebView's own
+    /// guess (`URLUtil.guessFileName`) turns `movie.mkv`, served as
+    /// `application/octet-stream`, into `movie.bin`.
+    pub disposition: Option<String>,
     /// Its length, when the server said (-1 or 0: not known).
     pub size: Option<i64>,
     pub mime: Option<String>,
@@ -306,18 +306,29 @@ pub fn decide(f: Found, rules: &mdm_ipc::capture::CaptureRules) -> Verdict {
         .size
         .and_then(|s| u64::try_from(s).ok())
         .filter(|s| *s > 0);
+    // The server's own name; without one, MDM names the file from the server's answer, as for
+    // a link pasted into Add URL.
     let name = f
-        .name
+        .disposition
         .as_deref()
-        .map(|n| n.rsplit(['/', '\\']).next().unwrap_or(n).trim())
+        .and_then(mdm_engine::naming::disposition_name)
+        .map(|n| n.rsplit(['/', '\\']).next().unwrap_or(&n).trim().to_owned())
         .filter(|n| !n.is_empty())
         .map(|n| n.chars().take(255).collect::<String>());
     if !f.explicit {
         let mut rules = rules.clone();
         rules.advanced_integration = true;
         rules.browsers.clear();
-        let file = name.clone().unwrap_or_else(|| file_of(&url));
-        if let Err(why) = rules.accepts(&url, &file, BROWSER, page.as_deref()) {
+        // Options' file types read the server's name, else the address's own, else the type's
+        // extension. A file nothing types (no name, application/octet-stream) is taken: the
+        // person started it in MDM's own browser, and MDM finds its name and type in its
+        // answer, its first bytes if need be.
+        let typed = name.clone().or_else(|| typed_name(&url, f.mime.as_deref()));
+        let verdict = match &typed {
+            Some(file) => rules.accepts(&url, file, BROWSER, page.as_deref()),
+            None => left_alone(&rules, &url, page.as_deref()),
+        };
+        if let Err(why) = verdict {
             return Verdict::System(why);
         }
         if rules.too_small(size) {
@@ -331,8 +342,7 @@ pub fn decide(f: Found, rules: &mdm_ipc::capture::CaptureRules) -> Verdict {
         page_url: page,
         cookies: clean(f.cookies),
         user_agent: clean(f.user_agent),
-        // A name only the address gave is left to the server's answer, as the host does (#948).
-        name: name.filter(|_| !f.name_guessed),
+        name,
         size,
         mime: clean(f.mime).filter(|m| m != "application/octet-stream"),
         post_type: clean(f.post_type).filter(|_| f.post.is_some()),
@@ -384,15 +394,46 @@ pub fn button_reply(
     Reply::failed("refused", "not one of the download button's messages")
 }
 
-/// The last part of `url`'s path, for Options' file types when the WebView gave no name.
-fn file_of(url: &str) -> String {
-    url::Url::parse(url)
+/// A name for Options' file types when the server gave none: the address's own when it has an
+/// extension, else one with the extension `mime` names. None when neither says the type.
+fn typed_name(url: &str, mime: Option<&str>) -> Option<String> {
+    let own = url::Url::parse(url)
         .ok()
-        .and_then(|u| {
-            u.path_segments()
-                .and_then(|mut s| s.next_back().map(str::to_owned))
-        })
-        .unwrap_or_default()
+        .map(|u| mdm_engine::naming::address_name(&u))
+        .unwrap_or_default();
+    let typed = |n: &str| {
+        n.rsplit_once('.')
+            .is_some_and(|(stem, ext)| !stem.is_empty() && (1..=8).contains(&ext.len()))
+    };
+    if typed(&own) {
+        return Some(own);
+    }
+    let ext = mime.and_then(mdm_engine::naming::type_extension)?;
+    Some(format!(
+        "{}.{ext}",
+        if own.is_empty() { "download" } else { &own }
+    ))
+}
+
+/// Options' sites and addresses left to the browser, for a file whose type nothing says
+/// ([`CaptureRules::accepts`](mdm_ipc::capture::CaptureRules::accepts) without its file types).
+fn left_alone(
+    rules: &mdm_ipc::capture::CaptureRules,
+    url: &str,
+    page: Option<&str>,
+) -> Result<(), mdm_ipc::capture::Declined> {
+    use mdm_ipc::capture::Declined;
+    if rules.site_excluded(url) || page.is_some_and(|p| rules.site_excluded(p)) {
+        return Err(Declined::Site);
+    }
+    if rules
+        .excluded_addresses
+        .iter()
+        .any(|p| mdm_ipc::capture::address_matches(p, url))
+    {
+        return Err(Declined::Address);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -479,7 +520,7 @@ mod tests {
             page: "https://files.example/list".into(),
             cookies: Some("sid=42; theme=dark".into()),
             user_agent: Some("Mozilla/5.0 (Linux; Android 14)".into()),
-            name: Some(name.into()),
+            disposition: Some(format!("attachment; filename=\"{name}\"")),
             size: Some(5_000_000),
             mime: Some("application/zip".into()),
             ..Default::default()
@@ -676,12 +717,40 @@ mod tests {
             cmd.post_type.as_deref(),
             Some("application/x-www-form-urlencoded")
         );
-        // A name only guessed from the address is left to the server's answer.
-        let mut g = found("https://x.example/get?id=7", "get.zip");
-        g.name_guessed = true;
-        let Verdict::Take(cmd) = decide(g, &r) else {
+        // No Content-Disposition: the name is left to the server's answer, as for a pasted
+        // link; the address's own (or the type's) says the type for Options.
+        let mut g = found("https://cdn.example/files/movie.mkv?sig=1", "");
+        g.disposition = None;
+        g.mime = Some("application/octet-stream".into());
+        let mut mkv = rules();
+        mkv.auto_types = "MKV".into();
+        let Verdict::Take(cmd) = decide(g, &mkv) else {
             panic!("not taken");
         };
         assert_eq!(cmd.name, None);
+        assert_eq!(cmd.mime, None);
+        let mut by_type = found("https://cdn.example/get?id=7", "");
+        by_type.disposition = None;
+        by_type.mime = Some("video/x-matroska".into());
+        assert!(matches!(decide(by_type, &mkv), Verdict::Take(_)));
+        // Nothing says its type: taken, its name found in the server's answer.
+        let mut untyped = found("https://cdn.example/h/8d0e", "");
+        untyped.disposition = None;
+        untyped.mime = Some("application/octet-stream".into());
+        assert!(matches!(decide(untyped, &mkv), Verdict::Take(_)));
+        // ... unless its site is left to the browser.
+        let mut left = found("https://left.example/h/8d0e", "");
+        left.disposition = None;
+        assert!(matches!(decide(left, &r), Verdict::System(_)));
+        // The server's name, the way it sent it (RFC 8187 first), never the WebView's `.bin`.
+        let mut cd = found("https://x.r2.example/h/8d0e", "");
+        cd.disposition = Some(
+            "attachment; filename=\"The Odyssey.bin\"; filename*=UTF-8''The%20Odyssey%20(2026).mkv"
+                .into(),
+        );
+        let Verdict::Take(cmd) = decide(cd, &mkv) else {
+            panic!("not taken");
+        };
+        assert_eq!(cmd.name.as_deref(), Some("The Odyssey (2026).mkv"));
     }
 }

@@ -304,7 +304,7 @@ object Browser {
     private fun download(url: String, userAgent: String?, disposition: String?, mime: String?, length: Long, explicit: Boolean) {
         val view = web
         val a = activity.get() ?: return
-        val name = URLUtil.guessFileName(url, disposition, mime)
+        val name = fileName(url, disposition, mime)
         if (url.startsWith("blob:")) {
             // A file the page made itself, which no other program can fetch: the page reads it
             // for MDM (BrowserBridge).
@@ -321,12 +321,12 @@ object Browser {
         val found = JSONObject()
             .put("url", url)
             .put("page", page)
-            .put("name", name)
-            .put("nameGuessed", disposition.isNullOrBlank())
             .put("size", length)
             .put("private", private)
             .put("explicit", explicit)
         cookies?.let { found.put("cookies", it) }
+        // The server's own header: the app reads its name as it reads any download's.
+        disposition?.takeIf { it.isNotBlank() }?.let { found.put("disposition", it) }
         // A form's download: the fields it posted, posted again.
         BrowserBridge.posted(url)?.let {
             found.put("post", it).put("postType", "application/x-www-form-urlencoded")
@@ -337,6 +337,37 @@ object Browser {
             "system" -> system(a, url, name, mime, cookies, agent, page)
             else -> {}
         }
+    }
+
+    /**
+     * A file's name for Android's own downloads and a page's own file (MDM names its own
+     * downloads from the server's answer): Content-Disposition's, else the address's when it has
+     * an extension, else WebView's guess. Not `URLUtil.guessFileName` first: it swaps a name's
+     * extension for `.bin` when the server says `application/octet-stream` (`movie.mkv` →
+     * `movie.bin`).
+     */
+    private fun fileName(url: String, disposition: String?, mime: String?): String {
+        dispositionName(disposition)?.let { return it }
+        Uri.parse(url).lastPathSegment
+            ?.takeIf { url.startsWith("http") && Regex("^.+\\.[A-Za-z0-9]{1,8}$").matches(it) }
+            ?.let { return it }
+        return URLUtil.guessFileName(url, disposition, mime)
+    }
+
+    /** The name in a Content-Disposition value: `filename*` (RFC 8187) first, then `filename`. */
+    private fun dispositionName(value: String?): String? {
+        if (value.isNullOrBlank()) return null
+        val star = Regex("filename\\*\\s*=\\s*([^']*)'[^']*'([^;]+)", RegexOption.IGNORE_CASE).find(value)
+        val named = star?.let {
+            try {
+                java.net.URLDecoder.decode(it.groupValues[2].trim().replace("+", "%2B"), it.groupValues[1].ifBlank { "UTF-8" })
+            } catch (e: Exception) {
+                null
+            }
+        } ?: Regex("filename\\s*=\\s*(\"([^\"]*)\"|[^;]+)", RegexOption.IGNORE_CASE).find(value)?.let {
+            it.groupValues[2].ifEmpty { it.groupValues[1] }.trim()
+        }
+        return named?.substringAfterLast('/')?.substringAfterLast('\\')?.trim()?.takeIf { it.isNotEmpty() && it != "." && it != ".." }
     }
 
     /** A file Options' rules leave alone, downloaded by Android into Download/, as the WebView would. */
