@@ -204,6 +204,21 @@ fn widget_id(ui: &Ui, key: impl std::hash::Hash + std::fmt::Debug) -> egui::Id {
     egui::Id::unique((ui.ctx().viewport_id(), key))
 }
 
+/// Where `at` is, for a widget's key: its offset in its `Ui` (from the Ui's top left), with the
+/// Ui's own id. Not its place on the screen: a page that moves keeps its boxes' and buttons' keys,
+/// and with them the focus. Keyed by the screen, a phone's sheet rising (every frame of it), the
+/// keyboard pushing a sheet up or letting it down, or a list scrolled, gave the box with the keys
+/// a new key each time: it lost them, Add URL gave them to the "new" box, and the keyboard came
+/// and went with each move.
+fn place(ui: &Ui, at: Pos2) -> (egui::Id, i32, i32) {
+    let o = ui.max_rect().min;
+    (
+        ui.scope_id(),
+        (at.x - o.x).round() as i32,
+        (at.y - o.y).round() as i32,
+    )
+}
+
 /// Pixel rect from spec numbers (x, y, w, h) relative to `origin`, where it is on screen.
 pub fn r(origin: Pos2, x: f32, y: f32, w: f32, h: f32) -> Rect {
     rect(Rect::from_min_size(origin + vec2(x, y), vec2(w, h)))
@@ -2759,7 +2774,7 @@ fn edit_text_with(
     // (The key first: asking the context inside its own lock deadlocks.)
     let opening = crate::dialogs::opening_key(ui.ctx());
     let opened = ui.data(|d| d.get_temp::<u64>(opening)).unwrap_or(0);
-    let edit_id = widget_id(ui, ("edit-box", rc.min.x as i32, rc.min.y as i32, opened));
+    let edit_id = widget_id(ui, ("edit-box", place(ui, rc.min), opened));
     let mut frame_right = false;
     if enabled {
         let frame = ui.interact(rc, edit_id.with("frame"), pointer_only());
@@ -3505,7 +3520,7 @@ pub fn combo_icon(
 pub fn combo_edit(ui: &mut Ui, rc: Rect, value: &mut String) -> Response {
     // The frame goes under the box, so it is drawn first, with the box's focus as last frame
     // left it (a change repaints at once).
-    let key = widget_id(ui, ("combo-edit-focus", rc.min.x as i32, rc.min.y as i32));
+    let key = widget_id(ui, ("combo-edit-focus", place(ui, rc.min)));
     let was = ui.data(|d| d.get_temp::<bool>(key).unwrap_or(false));
     combo_frame(ui.painter(), rc, was);
     let child = if rtl() {
@@ -4577,11 +4592,7 @@ fn button_face(
         Sense::hover()
     };
     // Keyed by its place, not its label: Pause becoming Resume keeps the focus.
-    let resp = ui.interact(
-        rc,
-        widget_id(ui, ("button", rc.min.x as i32, rc.min.y as i32)),
-        sense,
-    );
+    let resp = ui.interact(rc, widget_id(ui, ("button", place(ui, rc.min))), sense);
     pass_focus_on(ui, &resp, enabled);
     expose(
         &resp,
@@ -5062,11 +5073,7 @@ pub fn checkbox_light_until(
     } else {
         Sense::hover()
     };
-    let resp = ui.interact(
-        hit,
-        widget_id(ui, ("check-light", glyph.x as i32, glyph.y as i32)),
-        sense,
-    );
+    let resp = ui.interact(hit, widget_id(ui, ("check-light", place(ui, glyph))), sense);
     pass_focus_on(ui, &resp, enabled);
     let resp = enter_is_not_a_click(ui, resp);
     focus_on_press(&resp);
@@ -5514,11 +5521,7 @@ pub fn radio_light_until(
     } else {
         Sense::hover()
     };
-    let resp = ui.interact(
-        hit,
-        widget_id(ui, ("radio-light", glyph.x as i32, glyph.y as i32)),
-        sense,
-    );
+    let resp = ui.interact(hit, widget_id(ui, ("radio-light", place(ui, glyph))), sense);
     pass_focus_on(ui, &resp, enabled);
     let resp = enter_is_not_a_click(ui, resp);
     focus_on_press(&resp);
@@ -6788,8 +6791,7 @@ pub fn tabs_light(
         // and the focus must stay on it.
         // One Tab stop, the chosen tab (Windows' tab control); the arrows choose.
         let sense = if sel { Sense::click() } else { pointer_only() };
-        let id_of =
-            |ui: &Ui, k: usize| widget_id(ui, ("tab-light", rc.min.x as i32, rc.min.y as i32, k));
+        let id_of = |ui: &Ui, k: usize| widget_id(ui, ("tab-light", place(ui, rc.min), k));
         let resp = ui.interact(hit, id_of(ui, i), sense);
         focus_on_press(&resp);
         expose(
