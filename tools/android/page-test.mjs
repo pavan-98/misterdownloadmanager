@@ -28,7 +28,22 @@ function load(href, { top = true, ancestors = [] } = {}) {
     }
   }
   const url = new URL(href);
+  const dispatched = [];
+  const winListeners = {};
+  class PointerEvent {
+    constructor(type, init) {
+      Object.assign(this, init, { type });
+    }
+  }
+  class HTMLVideoElement {}
   const ctx = {
+    addEventListener: (type, f) => (winListeners[type] = f),
+    dispatchEvent: (e) => dispatched.push(e),
+    PointerEvent,
+    HTMLVideoElement,
+    setInterval,
+    clearInterval,
+    Date,
     location: { href, protocol: url.protocol, origin: url.origin, ancestorOrigins: ancestors },
     crypto: webcrypto,
     URL: class extends URL {},
@@ -68,7 +83,7 @@ function load(href, { top = true, ancestors = [] } = {}) {
   vm.runInContext(script, ctx);
   const answer = (id, reply, secret = sent[0].page) => heard({ data: JSON.stringify({ secret, id, reply }) });
   const hear = (m) => heard({ data: JSON.stringify(m) });
-  return { ctx, sent, api, answer, hear, listeners };
+  return { ctx, sent, api, answer, hear, listeners, winListeners, dispatched };
 }
 
 const tick = () => new Promise((r) => setImmediate(r));
@@ -203,4 +218,25 @@ const same = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a ?? null))
   assert.equal(p.sent[2].data, undefined);
 }
 
+// A finger: a tap gives video.js the pointer moves a mouse resting there would; a mouse's own
+// press doesn't; a video starting to play gives them at its middle.
+{
+  const p = load("https://video.example/watch/1");
+  p.winListeners.pointerdown({ isTrusted: true, pointerType: "touch", clientX: 120, clientY: 200 });
+  const move = p.dispatched[0];
+  assert.equal(move.type, "pointermove");
+  assert.equal(move.clientX, 120);
+  assert.equal(move.clientY, 200);
+  p.winListeners.pointerdown({ isTrusted: true, pointerType: "mouse", clientX: 5, clientY: 5 });
+  assert.equal(p.dispatched.length, 1, "a mouse moves by itself");
+  const v = Object.assign(new p.ctx.HTMLVideoElement(), {
+    getBoundingClientRect: () => ({ left: 0, top: 100, width: 400, height: 200 }),
+  });
+  p.listeners.play({ target: v });
+  const at = p.dispatched[p.dispatched.length - 1];
+  assert.equal(at.clientX, 200);
+  assert.equal(at.clientY, 200);
+}
+
 console.log("page.js: all checks passed");
+process.exit(0);

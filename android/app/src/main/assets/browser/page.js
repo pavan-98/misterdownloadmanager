@@ -273,9 +273,85 @@
     },
   };
 
+  // ---- a finger, for video.js: it shows its button where the mouse moves over a video ----
+  // A phone has no mouse: a tap gives no pointer move at all, so the button never showed. A tap
+  // (or a touch that starts a scroll) gives video.js the moves a mouse resting there would, for a
+  // few seconds, and a video that starts playing gives them at its middle, so the button shows on
+  // the video being watched. video.js answers them as it answers a mouse's (its own button's taps
+  // are the finger's own, trusted events).
+  const moveAt = (x, y) => {
+    try {
+      dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y, pointerType: "mouse", bubbles: true }));
+    } catch {
+      // A page that replaced PointerEvent: no button from a finger.
+    }
+  };
+  let resting = 0;
+  const restAt = (x, y, ms = 4000) => {
+    clearInterval(resting);
+    const until = Date.now() + ms;
+    let k = 0;
+    moveAt(x, y);
+    // Moves a hair apart: video.js takes a move to the same point as none.
+    resting = setInterval(() => {
+      if (Date.now() > until) return clearInterval(resting);
+      k += 1;
+      moveAt(x + (k % 2 ? 0.5 : 0), y);
+    }, 700);
+  };
+  addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.isTrusted && e.pointerType !== "mouse") restAt(e.clientX, e.clientY);
+    },
+    { capture: true, passive: true },
+  );
+  document.addEventListener(
+    "play",
+    (e) => {
+      const v = e.target;
+      if (!(v instanceof HTMLVideoElement)) return;
+      const r = v.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) restAt(r.left + r.width / 2, r.top + r.height / 2, 5000);
+    },
+    true,
+  );
+
+  // ---- Trusted Types, for video.js's button ----
+  // A site that requires Trusted Types for HTML (YouTube, Vimeo...) refused video.js's button: it
+  // writes its button's HTML into its own shadow root, and in the WebView its script runs in the
+  // page's world, where the page's rule applies (the browser add-on's runs in a world of its own,
+  // where it doesn't). That one write, into a shadow root whose host is video.js's button, goes
+  // through a policy of MDM's own; every other write on the page is the page's, untouched.
+  if (globalThis.trustedTypes && typeof trustedTypes.createPolicy === "function") {
+    let policy = null;
+    try {
+      policy = trustedTypes.createPolicy("mdm-video-button", { createHTML: (html) => html });
+    } catch {
+      // A page that lists the policies it allows: video.js's button can't show there.
+    }
+    const set = policy && Object.getOwnPropertyDescriptor(ShadowRoot.prototype, "innerHTML");
+    if (set && set.set) {
+      const write = set.set;
+      Object.defineProperty(ShadowRoot.prototype, "innerHTML", {
+        ...set,
+        set(html) {
+          const ours = typeof html === "string" && this.host && this.host.localName === "mdm-video-button";
+          write.call(this, ours ? policy.createHTML(html) : html);
+        },
+      });
+    }
+  }
+
   // video.js, the add-on's own, run with `globalThis` its world: `browser` is this API, and the
   // page's own globals are untouched.
-  (function (globalThis) {
-    /*__MDM_VIDEO_JS__*/
-  })({ browser: api, chrome: undefined });
+  // A frame where it can't start (a page that allows only its own Trusted Types policies) is left
+  // as it is.
+  try {
+    (function (globalThis) {
+      /*__MDM_VIDEO_JS__*/
+    })({ browser: api, chrome: undefined });
+  } catch {
+    // No button in this frame.
+  }
 })();
