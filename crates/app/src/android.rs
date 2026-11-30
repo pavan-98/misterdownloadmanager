@@ -131,6 +131,12 @@ pub trait Host: Send + Sync + 'static {
         let _ = (op, arg);
         Err("no browser here".into())
     }
+    /// What the phone's browser knows (Browser.kt): `cookies` (`arg`: an address; the WebView's
+    /// cookies for it, as a Cookie header) or `agent` (its User-Agent). None when it has none.
+    fn browser_value(&self, op: &str, arg: &str) -> Option<String> {
+        let _ = (op, arg);
+        None
+    }
     /// Android's status and navigation bars in `color` (`#rrggbb`), their icons dark when
     /// `light` (the colour is light) and light otherwise.
     fn system_bars(&self, color: &str, light: bool) -> Result<(), String> {
@@ -172,6 +178,19 @@ pub fn browser(op: &str, arg: &str) {
     if let Some(Err(e)) = host().map(|h| h.browser(op, arg)) {
         tracing::warn!("the browser's {op}: {e}");
     }
+}
+
+/// The phone's browser's cookies for `url` (a Cookie header) and its User-Agent, as a page's own
+/// download would carry them.
+#[cfg(target_os = "android")]
+pub fn browser_context(url: &str) -> (Option<String>, Option<String>) {
+    let Some(h) = host() else {
+        return (None, None);
+    };
+    (
+        h.browser_value("cookies", url),
+        h.browser_value("agent", ""),
+    )
 }
 
 /// The WebView's state changed (its address, how far the page has loaded, Back and Forward):
@@ -438,6 +457,7 @@ pub fn run(
                 interrupted: take_interrupted(),
                 applied: 1.0,
                 keyboard: Keyboard::default(),
+                last_back: None,
             }))
         }),
     );
@@ -525,6 +545,25 @@ fn keyboard_points(pixels_per_point: f32) -> f32 {
         0.0
     }
 }
+
+/// Back presses this frame (`backs`), less any that came within [`BACK_TWICE`] of the last one
+/// counted: one press of Back can reach the app twice, as the key (GameActivity's onKeyDown) and
+/// as the activity's Back callback (`nativeBack`), and counted twice it both put the keyboard away
+/// and went to the page.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn one_back(backs: u32, last: &mut Option<std::time::Instant>, now: std::time::Instant) -> u32 {
+    if backs == 0 {
+        return 0;
+    }
+    if last.is_some_and(|t| now.duration_since(t) < BACK_TWICE) {
+        return 0;
+    }
+    *last = Some(now);
+    1
+}
+
+/// How close two Backs must be to be the same press ([`one_back`]).
+const BACK_TWICE: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// What the soft keyboard does after a pass ([`Keyboard::after_pass`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -866,6 +905,8 @@ struct OnAndroid {
     applied: f32,
     /// Whether the soft keyboard shows, decided in one place ([`Keyboard`]).
     keyboard: Keyboard,
+    /// When the last Back was counted ([`one_back`]).
+    last_back: Option<std::time::Instant>,
 }
 
 /// The app, waited for if the background runner is ticking it.
@@ -962,6 +1003,8 @@ impl eframe::App for OnAndroid {
             }
             _ => true,
         });
+        // One press of Back can come twice (the key, then the activity's Back callback): one.
+        backs = one_back(backs, &mut self.last_back, std::time::Instant::now());
         // The keyboard and Back, as in Android's apps: Back while the keyboard is up only puts
         // it away (the page and its box stay). The next Back goes to the page, the box letting
         // go of the keys first (a box takes Esc for itself, and the page would never see it).
@@ -1509,6 +1552,24 @@ mod tests {
         assert_eq!(k.after_pass(None, false, 1.4), KeyboardAct::Nothing);
         // Back with no keyboard of ours: the page's.
         assert!(!k.back(true));
+    }
+
+    #[test]
+    fn one_press_of_back_counts_once() {
+        let t = std::time::Instant::now();
+        let mut last = None;
+        assert_eq!(one_back(0, &mut last, t), 0);
+        // The key and the callback in the same frame, or the next one: one.
+        assert_eq!(one_back(2, &mut last, t), 1);
+        assert_eq!(
+            one_back(1, &mut last, t + std::time::Duration::from_millis(40)),
+            0
+        );
+        // Another press, later: counted.
+        assert_eq!(
+            one_back(1, &mut last, t + std::time::Duration::from_millis(600)),
+            1
+        );
     }
 
     #[test]

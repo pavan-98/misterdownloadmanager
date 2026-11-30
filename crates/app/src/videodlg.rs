@@ -2749,6 +2749,26 @@ pub(crate) fn lookup_error(
     } else if lower.contains("unsupported url") {
         // i18n: the Download video window: yt-dlp found no video on the page
         "No video found on this page. Play the video, then use the Download video button over it."
+    } else if cfg!(target_os = "android")
+        && (lower.contains("sign in") || lower.contains("login") || lower.contains("private video"))
+    {
+        // A phone has no browser cookies for Options to read (the desktop's advice), only the
+        // Browser tab's, which its download button passes on.
+        if lower.contains("not a bot") {
+            if sent {
+                // i18n: the phone's Download video page: YouTube's bot check ("Sign in to confirm you're not a bot") though the Browser tab's cookies for the page went with the look-up
+                "YouTube asked to confirm this isn't a bot, even with the Browser tab's cookies for this page. Try again in a while, or sign in to YouTube in the Browser tab first."
+            } else {
+                // i18n: the phone's Download video page: YouTube's bot check ("Sign in to confirm you're not a bot"); the Browser tab passes the page's cookies on
+                "YouTube asked to confirm this isn't a bot. Open the video in the Browser tab and use the download button over it, which passes the page's cookies on, or try again in a while."
+            }
+        } else if sent {
+            // i18n: the phone's Download video page: the site asked for a sign-in although the Browser tab's cookies for the page went with the look-up
+            "The site wants you signed in. Sign in to it in the Browser tab, then use the download button over the video again."
+        } else {
+            // i18n: the phone's Download video page: the video needs the user to be signed in; the Browser tab passes the page's cookies on
+            "This video needs you to be signed in. Sign in to the site in the Browser tab, then use the download button over the video there."
+        }
     } else if lower.contains("sign in")
         || lower.contains("login")
         || lower.contains("private video")

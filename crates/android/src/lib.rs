@@ -304,6 +304,12 @@ impl mdm_app::android::Host for JavaHost {
             .map(|_| ())
     }
 
+    fn browser_value(&self, op: &str, arg: &str) -> Option<String> {
+        self.call("browser", [Some(op), Some(arg), None, None])
+            .ok()
+            .flatten()
+    }
+
     fn system_bars(&self, color: &str, light: bool) -> Result<(), String> {
         let light = if light { "light" } else { "dark" };
         self.call("bars", [Some(color), Some(light), None, None])

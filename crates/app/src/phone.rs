@@ -3159,13 +3159,17 @@ impl App {
             ),
             BrowserAct::CopyLink => crate::copy_text(ctx, url),
             BrowserAct::OpenElsewhere => crate::launch::open_page(&url),
-            BrowserAct::PageVideo => self.handle_command(
-                mdm_ipc::Command {
-                    video_page: Some(url),
-                    ..Default::default()
-                },
-                ctx,
-            ),
+            BrowserAct::PageVideo => {
+                // With the page's cookies and the WebView's User-Agent, as the add-on's button
+                // sends them (a site's bot check, a signed-in page).
+                #[cfg(target_os = "android")]
+                let (cookies, agent) = crate::android::browser_context(&url);
+                #[cfg(not(target_os = "android"))]
+                let (cookies, agent) = (None, None);
+                let cmd =
+                    crate::browser::page_video(&url, cookies, agent, self.settings.browser_private);
+                self.handle_command(cmd, ctx);
+            }
             BrowserAct::Settings => {
                 self.run(Cmd::Options, None, ctx);
                 self.options = self.options.take().map(|o| o.on_page(BROWSER_OPTIONS));

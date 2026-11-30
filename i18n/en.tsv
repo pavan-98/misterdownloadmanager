@@ -4663,6 +4663,9 @@
 #. the Download video window: the site asked for a sign-in although yt-dlp had the cookies of the browser chosen in Options; {browser} = its name
 	The site wants you signed in, even with {browser}'s cookies. Sign in to it in {browser}, then look the page up again.	The site wants you signed in, even with {browser}'s cookies. Sign in to it in {browser}, then look the page up again.
 #. text in the Download video window
+#. the phone's Download video page: the site asked for a sign-in although the Browser tab's cookies for the page went with the look-up
+	The site wants you signed in. Sign in to it in the Browser tab, then use the download button over the video again.	The site wants you signed in. Sign in to it in the Browser tab, then use the download button over the video again.
+#. text in the Download video window
 #. the Download video window: the site's bot check (Cloudflare) turned yt-dlp away though the browser's extension passed the page's cookies
 	The site's bot check (Cloudflare) refused yt-dlp, even with your browser's cookies for this page. Try again later, or from another browser.	The site's bot check (Cloudflare) refused yt-dlp, even with your browser's cookies for this page. Try again later, or from another browser.
 #. text in the Download video window
@@ -4931,6 +4934,9 @@
 #. text in the Download video window
 #. the Download video window: the page's video is copy-protected
 	This video is protected (DRM): no tool can save it.	This video is protected (DRM): no tool can save it.
+#. text in the Download video window
+#. the phone's Download video page: the video needs the user to be signed in; the Browser tab passes the page's cookies on
+	This video needs you to be signed in. Sign in to the site in the Browser tab, then use the download button over the video there.	This video needs you to be signed in. Sign in to the site in the Browser tab, then use the download button over the video there.
 #. text in the Download video window
 #. the Download video window: the video needs the user to be signed in
 	This video needs you to be signed in. Use the Download video button over it in your browser, which passes your sign-in on, or choose your browser in Options → Sites Logins → Cookies for video sites.	This video needs you to be signed in. Use the Download video button over it in your browser, which passes your sign-in on, or choose your browser in Options → Sites Logins → Cookies for video sites.
@@ -5550,6 +5556,12 @@
 #. text in helpers.rs
 #. Video helpers: {path} = the system's yt-dlp, ffmpeg or gallery-dl
 	Your system's: {path}	Your system's: {path}
+#. text in the Download video window
+#. the phone's Download video page: YouTube's bot check ("Sign in to confirm you're not a bot") though the Browser tab's cookies for the page went with the look-up
+	YouTube asked to confirm this isn't a bot, even with the Browser tab's cookies for this page. Try again in a while, or sign in to YouTube in the Browser tab first.	YouTube asked to confirm this isn't a bot, even with the Browser tab's cookies for this page. Try again in a while, or sign in to YouTube in the Browser tab first.
+#. text in the Download video window
+#. the phone's Download video page: YouTube's bot check ("Sign in to confirm you're not a bot"); the Browser tab passes the page's cookies on
+	YouTube asked to confirm this isn't a bot. Open the video in the Browser tab and use the download button over it, which passes the page's cookies on, or try again in a while.	YouTube asked to confirm this isn't a bot. Open the video in the Browser tab and use the download button over it, which passes the page's cookies on, or try again in a while.
 #. text in helpers.rs
 	YouTube makes yt-dlp run a piece of JavaScript before it lists its videos, and this computer has nothing to run it with. Node.js does.	YouTube makes yt-dlp run a piece of JavaScript before it lists its videos, and this computer has nothing to run it with. Node.js does.
 #. text in the Download video window

@@ -63,6 +63,9 @@ object Browser {
 
     /** What the app said last ([place]). */
     private var placed = JSONObject()
+
+    /** The WebView's User-Agent, once it exists (for the app's own requests for its pages). */
+    @Volatile private var agent: String? = null
     private var private = false
 
     fun init(activity: Activity) {
@@ -71,6 +74,12 @@ object Browser {
 
     /** From the app's thread ([Platform.call]): done on the main thread, answered at once. */
     fun op(op: String, arg: String): String {
+        // Questions answered at once, from any thread: a page's cookies (CookieManager is
+        // thread-safe), and the WebView's User-Agent.
+        when (op) {
+            "cookies" -> return CookieManager.getInstance().getCookie(arg)?.let { "ok:$it" } ?: "none"
+            "agent" -> return agent?.let { "ok:$it" } ?: "none"
+        }
         val a = activity.get() ?: return "err:no activity"
         a.runOnUiThread {
             try {
@@ -161,6 +170,7 @@ object Browser {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
             WebSettingsCompat.setRequestedWithHeaderOriginAllowList(view.settings, emptySet())
         }
+        agent = view.settings.userAgentString
         view.webViewClient = Client
         view.webChromeClient = Chrome
         view.setDownloadListener { url, userAgent, disposition, mime, length ->

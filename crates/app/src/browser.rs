@@ -394,6 +394,57 @@ pub fn button_reply(
     Reply::failed("refused", "not one of the download button's messages")
 }
 
+/// The Download video page's command for the page at `url` (the browser menu's "Download video
+/// from this page"), with the page's `cookies` (a Cookie header) and the WebView's `user_agent`,
+/// as the add-on's button sends them: yt-dlp looks it up as the browser sees it (a site's bot
+/// check, a signed-in page).
+pub fn page_video(
+    url: &str,
+    cookies: Option<String>,
+    user_agent: Option<String>,
+    private: bool,
+) -> mdm_ipc::Command {
+    let jar = cookies
+        .as_deref()
+        .map(|c| cookie_jar(url, c))
+        .unwrap_or_default();
+    mdm_ipc::Command {
+        video_page: Some(url.to_owned()),
+        cookies: cookies.filter(|c| !c.trim().is_empty()),
+        cookie_jar: jar,
+        user_agent: user_agent.filter(|a| !a.trim().is_empty()),
+        private,
+        ..Default::default()
+    }
+}
+
+/// A Cookie header's cookies for `url` as a cookie jar (yt-dlp's file): each for that host only,
+/// path `/`, secure on https, as BrowserBridge.kt builds them for the add-on's button.
+fn cookie_jar(url: &str, header: &str) -> Vec<mdm_ipc::BrowserCookie> {
+    let Ok(u) = url::Url::parse(url) else {
+        return Vec::new();
+    };
+    let Some(host) = u.host_str() else {
+        return Vec::new();
+    };
+    header
+        .split(';')
+        .filter_map(|pair| {
+            let (name, value) = pair.split_once('=')?;
+            let name = name.trim();
+            (!name.is_empty()).then(|| mdm_ipc::BrowserCookie {
+                name: name.to_owned(),
+                value: value.trim().to_owned(),
+                domain: host.to_owned(),
+                host_only: true,
+                path: "/".to_owned(),
+                secure: u.scheme() == "https",
+                expires: None,
+            })
+        })
+        .collect()
+}
+
 /// A name for Options' file types when the server gave none: the address's own when it has an
 /// extension, else one with the extension `mime` names. None when neither says the type.
 fn typed_name(url: &str, mime: Option<&str>) -> Option<String> {
@@ -584,6 +635,35 @@ mod tests {
         let mut asked = found("https://x.example/notes.txt", "notes.txt");
         asked.explicit = true;
         assert!(matches!(decide(asked, &r), Verdict::Take(_)));
+    }
+
+    #[test]
+    fn the_menus_page_video_goes_with_the_pages_cookies_and_user_agent() {
+        let cmd = page_video(
+            "https://www.youtube.com/watch?v=x",
+            Some("VISITOR_INFO1_LIVE=abc; YSC=def".into()),
+            Some("Mozilla/5.0 (Linux; Android 15)".into()),
+            false,
+        );
+        assert_eq!(
+            cmd.video_page.as_deref(),
+            Some("https://www.youtube.com/watch?v=x")
+        );
+        assert_eq!(
+            cmd.cookies.as_deref(),
+            Some("VISITOR_INFO1_LIVE=abc; YSC=def")
+        );
+        assert_eq!(
+            cmd.user_agent.as_deref(),
+            Some("Mozilla/5.0 (Linux; Android 15)")
+        );
+        assert_eq!(cmd.cookie_jar.len(), 2);
+        assert_eq!(cmd.cookie_jar[0].name, "VISITOR_INFO1_LIVE");
+        assert_eq!(cmd.cookie_jar[1].value, "def");
+        assert_eq!(cmd.cookie_jar[0].domain, "www.youtube.com");
+        assert!(cmd.cookie_jar[0].host_only && cmd.cookie_jar[0].secure);
+        let bare = page_video("https://v.example/1", None, None, true);
+        assert!(bare.cookies.is_none() && bare.cookie_jar.is_empty() && bare.private);
     }
 
     fn message(json: &str) -> mdm_nmhost::Message {
