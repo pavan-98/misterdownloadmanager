@@ -2523,7 +2523,10 @@ These ship in a later version, when they're ready.
   in a grid or a list, private tabs, find in page, desktop site, history, the page's downloads
   and videos handed to MDM, never YouTube in the Google Play edition, and an ad and tracker
   blocker on by default, adblock-rust over EasyList and EasyPrivacy, with a shield per site,
-  [#2211](https://github.com/anefzaoui/misterdownloadmanager/issues/2211));
+  [#2211](https://github.com/anefzaoui/misterdownloadmanager/issues/2211)); the browser's
+  Video found on sites that go from video to video without a page load (YouTube's), for a
+  player in another site's frame and for a video shown after a tap, and a page's download
+  named by its server rather than WebView's `.bin` guess (in review);
   its release
   build and signing (in review: the Google Play edition's app bundle and the full edition's
   APKs for each processor, signed, their version code from git, checked as the stores read

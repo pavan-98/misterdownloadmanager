@@ -128,6 +128,13 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
     @Volatile
     var player = false
 
+    /**
+     * A player was found in a frame of a site this edition offers no downloads from (YouTube
+     * embedded in a page, in the Play edition): the page offers no video either.
+     */
+    @Volatile
+    var refusedPlayer = false
+
     /** The tab's WebView, made (or made again, with its saved state) for `context`. */
     fun view(context: Context): WebView {
         web?.let {
@@ -203,6 +210,7 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
         checks.set(0)
         media.clear()
         player = false
+        refusedPlayer = false
         error = null
         certError = false
     }
@@ -245,6 +253,8 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
         w.addJavascriptInterface(Shield(this), "MdmShield")
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(w, COSMETIC_JS, setOf("*"))
+            // In every frame: a site's player is often another site's frame (an embed).
+            WebViewCompat.addDocumentStartJavaScript(w, PLAYER_JS, setOf("*"))
         }
         w.webViewClient = Client(this)
         w.webChromeClient = Chrome(this)
@@ -299,12 +309,20 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
             if (Browser.blocking(Browser.host(tab.page))) BrowserNative.nativeHidden(classes, ids, exceptions) else ""
 
         /**
-         * The page has a player; `sources` its videos' own addresses (space-parted: a `<video>`'s
+         * The page has a player, in its frame at `frame` (the page's own, or another site's
+         * embedded in it); `sources` its videos' own addresses (space-parted: a `<video>`'s
          * src, its `<source>`s), which Video found offers as files. A video file the page
          * didn't fetch yet (no preload), or took from the cache, is never caught as a request.
          */
         @JavascriptInterface
-        fun player(sources: String) {
+        fun player(frame: String, sources: String) {
+            if ((frame.startsWith("http://") || frame.startsWith("https://")) && BrowserNative.nativeRefused(frame) != null) {
+                if (!tab.refusedPlayer) {
+                    tab.refusedPlayer = true
+                    tab.web?.post { tab.screen?.tabChanged(tab) }
+                }
+                return
+            }
             var added = false
             for (a in sources.split(' ')) {
                 val u = a.trim()
@@ -336,6 +354,30 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
             tab.screen?.tabChanged(tab)
         }
 
+        /**
+         * The address changed without a page load: a site's own navigation (`history.pushState`,
+         * YouTube's and most video sites' way from a list to a video), for which WebView calls
+         * neither onPageStarted nor onPageFinished. The tab takes the new address (the bar,
+         * Download video's page, a download's referrer), and what the last one found is let go
+         * and looked for again. A change of the fragment alone (#t=30) is the same page.
+         */
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            if (url == tab.url) return
+            val samePage = url.substringBefore('#') == tab.url.substringBefore('#')
+            tab.url = url
+            tab.page = url
+            if (tab.loading || samePage) {
+                tab.screen?.tabChanged(tab)
+                return
+            }
+            tab.media.clear()
+            tab.player = false
+            tab.refusedPlayer = false
+            if (!tab.private && tab.error == null) Browser.History.add(url, view.title ?: tab.title)
+            view.evaluateJavascript(LOOK_JS, null)
+            tab.screen?.tabChanged(tab)
+        }
+
         override fun onPageFinished(view: WebView, url: String) {
             tab.loading = false
             tab.url = url
@@ -346,6 +388,9 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
             // per document either way.
             view.evaluateJavascript(COSMETIC_JS, null)
             view.evaluateJavascript(PLAYER_JS, null)
+            // Once more now the tab's finds were reset for this page (onPageStarted reached the
+            // tab after the page's start script may already have told it of a video).
+            view.evaluateJavascript(LOOK_JS, null)
             tab.logFigures()
             tab.screen?.tabChanged(tab)
         }
@@ -404,6 +449,9 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
 
         override fun onReceivedTitle(view: WebView, title: String?) {
             if (!title.isNullOrBlank()) tab.title = title
+            // A site's own navigation's title comes after its address (doUpdateVisitedHistory):
+            // its history entry takes it. A page's load adds its own once it finishes.
+            if (!title.isNullOrBlank() && !tab.loading && !tab.private && tab.error == null) Browser.History.add(tab.url, title)
             tab.screen?.tabChanged(tab)
         }
 
@@ -466,19 +514,8 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
             return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chrome Safari/537.36"
         }
 
-        /** The file name a download gets: its Content-Disposition's (RFC 6266, `filename*` first), else its address's. */
-        fun fileName(url: String, disposition: String?, mime: String?): String {
-            if (disposition != null) {
-                Regex("filename\\*\\s*=\\s*([^']*)'[^']*'([^;]+)", RegexOption.IGNORE_CASE).find(disposition)?.let { m ->
-                    val charset = m.groupValues[1].ifBlank { "UTF-8" }
-                    runCatching { java.net.URLDecoder.decode(m.groupValues[2].trim().replace("+", "%2B"), charset) }
-                        .getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
-                }
-                Regex("filename\\s*=\\s*\"([^\"]+)\"", RegexOption.IGNORE_CASE).find(disposition)?.let { return it.groupValues[1] }
-                Regex("filename\\s*=\\s*([^;\\s]+)", RegexOption.IGNORE_CASE).find(disposition)?.let { return it.groupValues[1] }
-            }
-            return URLUtil.guessFileName(url, null, mime)
-        }
+        /** A video file's name as its address gives it ("clip.mp4"), for Video found's rows. */
+        fun fileName(url: String): String = URLUtil.guessFileName(url, null, null)
 
         /**
          * The cosmetic filter, at each document's start: the page's own hiding rules as a style
@@ -505,17 +542,36 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
             })();
         """.trimIndent()
 
-        /** Whether the page plays a video (a player MDM's video window can look up). */
+        /**
+         * Whether the page plays a video (a player MDM's video window can look up), in each
+         * frame from its start: its videos as they come (made after a tap, a site's own
+         * navigation), and any that starts to play. A video too small to watch (an advert's
+         * hidden one) counts only once it plays. The tab hears each change; [LOOK_JS] asks again.
+         */
         val PLAYER_JS = """
-            (function(){ if (!window.MdmShield) return;
-              function look() {
-                var vs = document.querySelectorAll('video'); if (!vs.length) return;
-                var a = [];
-                vs.forEach(function(v){ a.push(v.currentSrc || '', v.src || '');
-                  v.querySelectorAll('source').forEach(function(x){ a.push(x.src || ''); }); });
-                MdmShield.player(a.join(' '));
-              }
-              look(); setTimeout(look, 2000); })();
+            (function(){ if (window.__mdmPlayer || !window.MdmShield) return; window.__mdmPlayer = 1;
+              var last = null, t = null;
+              function watched(v) { if (!v.paused) return true; var r = v.getBoundingClientRect();
+                return r.width >= 160 && r.height >= 90; }
+              function look(again) { t = null;
+                var vs = document.querySelectorAll('video'), a = [], any = false;
+                for (var i = 0; i < vs.length; i++) { var v = vs[i]; if (!watched(v)) continue; any = true;
+                  a.push(v.currentSrc || '', v.src || '');
+                  var ss = v.querySelectorAll('source'); for (var j = 0; j < ss.length; j++) a.push(ss[j].src || ''); }
+                if (!any) return;
+                var s = a.join(' ');
+                if (again || s !== last) { last = s; MdmShield.player(location.href, s); } }
+              function later() { if (!t) t = setTimeout(look, 500); }
+              window.__mdmPlayerLook = function(){ look(true); };
+              ['play', 'loadedmetadata'].forEach(function(e){
+                document.addEventListener(e, function(){ look(true); }, true); });
+              function go() { look(false); setTimeout(look, 2000);
+                new MutationObserver(later).observe(document.documentElement, { childList: true, subtree: true }); }
+              if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+            })();
         """.trimIndent()
+
+        /** The tab's page looked at again (its address changed without a load). */
+        const val LOOK_JS = "window.__mdmPlayerLook && window.__mdmPlayerLook()"
     }
 }

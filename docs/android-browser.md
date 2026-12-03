@@ -41,7 +41,10 @@ MDM's downloads with the page's cookies, so files behind a sign-in download too,
 name, and keep going in the background. **Show** in the message that follows opens MDM's list.
 
 When a page plays a video, a **Video found** button appears over it: tap it for MDM's
-**Download video** window, to choose its quality.
+**Download video** window, to choose its quality. It also shows for a player another site put in
+the page (a video embedded in an article), for a video that appears only once you tap the
+page's own play button, and on sites that go from video to video without loading a new page
+(YouTube and most video sites): Download video then looks up the video now shown.
 
 The Google Play version of MDM doesn't download from YouTube: on YouTube its browser shows no
 video button and offers no download.

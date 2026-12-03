@@ -200,7 +200,12 @@ pub fn refused(address: &str) -> Option<String> {
 #[serde(default)]
 pub struct Caught {
     pub url: String,
-    /// The file name, from its Content-Disposition, its address and its type.
+    /// The server's Content-Disposition, as WebView gave it: the file's name, read with the
+    /// engine's own reading (`naming::disposition_name`, `filename*` first).
+    pub disposition: Option<String>,
+    /// The file name when there is no Content-Disposition to read it from (Video found's file,
+    /// from its address). With neither, the name comes from the server's answer, as for a link
+    /// pasted in Add a link.
     pub name: Option<String>,
     pub mime: Option<String>,
     /// Its size, when the server said (Content-Length); none or a negative one otherwise.
@@ -227,7 +232,9 @@ impl Caught {
         let page = blank(self.page);
         mdm_ipc::Command {
             url: Some(self.url),
-            name: blank(self.name)
+            name: blank(self.disposition)
+                .and_then(|d| mdm_engine::naming::disposition_name(&d))
+                .or(blank(self.name))
                 .map(|n| plain_name(&n))
                 .filter(|n| !n.is_empty()),
             mime: blank(self.mime),
@@ -726,6 +733,41 @@ mod tests {
         assert_eq!(cmd.page_url.as_deref(), Some("https://example.com/files"));
         assert_eq!(cmd.cookies.as_deref(), Some("sid=1; a=2"));
         assert!(cmd.private && cmd.silent);
+    }
+
+    #[test]
+    fn a_page_s_download_is_named_by_its_content_disposition() {
+        let named = |json: &str| serde_json::from_str::<Caught>(json).unwrap().command().name;
+        // The server's name, `filename*` first, read as the engine reads it.
+        assert_eq!(
+            named(
+                r#"{"url":"https://r2.example/obj/7","mime":"application/octet-stream",
+                    "disposition":"attachment; filename=\"Film.mkv\"; filename*=UTF-8''F%C3%ADlm.mkv"}"#
+            )
+            .as_deref(),
+            Some("Fílm.mkv")
+        );
+        assert_eq!(
+            named(
+                r#"{"url":"https://x.example/d","disposition":"attachment; filename=\"a b.zip\""}"#
+            )
+            .as_deref(),
+            Some("a b.zip")
+        );
+        // Without one, no guess (WebView's made `Film.mkv` `Film.bin` for octet-stream): the
+        // server's answer names it, as for a link pasted in Add a link.
+        assert_eq!(
+            named(
+                r#"{"url":"https://r2.example/Film.mkv","mime":"application/octet-stream","disposition":null}"#
+            ),
+            None
+        );
+        // A disposition with no name leaves Video found's own.
+        assert_eq!(
+            named(r#"{"url":"https://v.example/c.mp4","name":"c.mp4","disposition":"inline"}"#)
+                .as_deref(),
+            Some("c.mp4")
+        );
     }
 
     #[test]

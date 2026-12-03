@@ -771,7 +771,7 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
         errorText.text = tab.error.orEmpty()
         // A video found: the chip, never where this edition offers none.
         val found = tab.player || tab.media.isNotEmpty()
-        chip.visibility = if (found && offered(tab.url) && tab.media.all { offered(it) }) View.VISIBLE else View.GONE
+        chip.visibility = if (found && !tab.refusedPlayer && offered(tab.url) && tab.media.all { offered(it) }) View.VISIBLE else View.GONE
     }
 
     /** Whether this edition offers MDM's downloads for `url` (the Play edition: not YouTube). */
@@ -1210,10 +1210,13 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
             snackbar(why, null, null)
             return
         }
-        val name = BrowserTab.fileName(url, disposition, mime)
+        // The name is the app's to read, from the server's Content-Disposition with the engine's
+        // own reading (crates/app/src/phonebrowser.rs); without one, from the server's answer,
+        // as for a link pasted in Add a link. WebView's guess (URLUtil.guessFileName) swaps a
+        // name's extension for .bin when the server says application/octet-stream.
         val json = JSONObject()
             .put("url", url)
-            .put("name", name)
+            .put("disposition", disposition ?: JSONObject.NULL)
             .put("mime", mime ?: JSONObject.NULL)
             .put("size", length)
             .put("page", tab.url)
@@ -1241,7 +1244,7 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
         sheet { s ->
             s.addView(k.label(tr("Video found"), 22f).apply { setPaddingRelative(k.dp(24), 0, k.dp(24), k.dp(8)) })
             for (url in files) {
-                val name = BrowserTab.fileName(url, null, null)
+                val name = BrowserTab.fileName(url)
                 s.addView(k.row(Glyph.Kind.DOWNLOAD, tr("Download this file"), name, null) {
                     (s.tag as? Dialog)?.dismiss()
                     downloadNow(t, url, name)
